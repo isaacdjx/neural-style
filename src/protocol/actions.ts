@@ -1,0 +1,61 @@
+import { readClipboard, writeClipboard } from '@/lib/clipboard'
+import { formatWorldState } from '@/protocol/context'
+import { buildExportPrompt } from '@/protocol/exportPrompt'
+import { parseProtocolText } from '@/protocol/importParser'
+import { db } from '@/lib/db'
+import { useImportFlow } from '@/stores/importFlow'
+import { useWorkspace } from '@/stores/workspace'
+
+export async function exportCurrentPrompt(): Promise<void> {
+  const state = useWorkspace.getState()
+  const world = state.currentWorldId ? await db.worlds.get(state.currentWorldId) : undefined
+  const characters = state.currentWorldId
+    ? (await db.characters.where('worldId').equals(state.currentWorldId).toArray()).filter((item) =>
+        state.selectedCharacterIds.includes(item.id),
+      )
+    : []
+  const places = state.currentWorldId
+    ? (await db.places.where('worldId').equals(state.currentWorldId).toArray()).filter((item) =>
+        state.selectedPlaceIds.includes(item.id),
+      )
+    : []
+  const nodes = state.currentWorldId
+    ? await db.storyNodes.where('worldId').equals(state.currentWorldId).sortBy('sortOrder')
+    : []
+  const recentNodes = state.includeRecentStory ? nodes.slice(-2) : []
+  const worldState = formatWorldState({
+    includeRules: state.includeRules,
+    world: world ?? null,
+    characters,
+    places,
+    recentNodes,
+  })
+  const prompt = buildExportPrompt({
+    worldState,
+    instruction: state.instruction.trim() || '（无）',
+  })
+  const copied = await writeClipboard(prompt)
+  if (copied) {
+    state.setCopyFallback(null)
+    state.setNotice('已复制 Prompt')
+  } else {
+    state.setCopyFallback(prompt)
+    state.setNotice('无法写入剪贴板，请从下面的文本手动复制')
+  }
+}
+
+export async function beginImport(): Promise<void> {
+  const flow = useImportFlow.getState()
+  const text = await readClipboard()
+  if (!text || !text.trim()) {
+    flow.openPaste()
+    return
+  }
+  const parsed = parseProtocolText(text)
+  if (!parsed.ok) {
+    flow.openPaste(text)
+    flow.setError(parsed.error)
+    return
+  }
+  flow.openConfirm(parsed.data)
+}

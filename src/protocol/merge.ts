@@ -1,0 +1,169 @@
+import { db, type Character, type Place, type World, type WorldRule } from '@/lib/db'
+import { createId } from '@/lib/ids'
+
+import type { InstanceForgeV1 } from './schema'
+
+export function mergePanel(
+  current: Record<string, string | number | boolean>,
+  patch: Record<string, string | number | boolean> | undefined,
+): Record<string, string | number | boolean> {
+  if (!patch) return { ...current }
+  return { ...current, ...patch }
+}
+
+export function mergeItems(current: string[], add: string[] | undefined): string[] {
+  if (!add || add.length === 0) return [...current]
+  const next = [...current]
+  for (const item of add) {
+    if (!next.includes(item)) next.push(item)
+  }
+  return next
+}
+
+export function resolveWorldId(data: InstanceForgeV1, currentWorldId: string | null): string {
+  if (data.world_update?.id) return data.world_update.id
+  if (currentWorldId) return currentWorldId
+  throw new Error('没有可写入的副本。请先创建副本，或在 JSON 里提供 world_update.id。')
+}
+
+function appendRules(current: WorldRule[], additions: string[] | undefined): WorldRule[] {
+  if (!additions || additions.length === 0) return current
+  const known = new Set(current.map((rule) => rule.text))
+  const next = [...current]
+  for (const text of additions) {
+    if (known.has(text)) continue
+    known.add(text)
+    next.push({ id: createId('rule'), text, status: 'open' })
+  }
+  return next
+}
+
+/**
+ * 按 id 增量合并。未出现的字段、技能和图片 Blob 保持原样。
+ * 调用方负责在确认后才调用。
+ */
+export async function applyProtocol(data: InstanceForgeV1, currentWorldId: string | null): Promise<string> {
+  const worldId = resolveWorldId(data, currentWorldId)
+  const now = Date.now()
+
+  await db.transaction('rw', db.worlds, db.places, db.characters, db.storyNodes, async () => {
+    const update = data.world_update
+    const existing = await db.worlds.get(worldId)
+    if (!existing) {
+      const created: World = {
+        id: worldId,
+        name: update?.name ?? '未命名副本',
+        summary: update?.summary ?? '',
+        stage: update?.stage ?? '',
+        goal: update?.goal ?? '',
+        rules: appendRules([], update?.rules_add),
+        globalStats: { ...(update?.global_stats ?? {}) },
+        updatedAt: now,
+      }
+      await db.worlds.put(created)
+    } else if (update) {
+      const next: World = {
+        ...existing,
+        name: update.name ?? existing.name,
+        summary: update.summary ?? existing.summary,
+        stage: update.stage ?? existing.stage,
+        goal: update.goal ?? existing.goal,
+        rules: appendRules(existing.rules, update.rules_add),
+        globalStats: update.global_stats
+          ? { ...existing.globalStats, ...update.global_stats }
+          : existing.globalStats,
+        updatedAt: now,
+      }
+      await db.worlds.put(next)
+    }
+
+    for (const map of data.maps_upsert ?? []) {
+      const prev = await db.places.get(map.id)
+      if (!prev) {
+        const created: Place = {
+          id: map.id,
+          worldId,
+          name: map.name ?? '未命名地点',
+          description: map.description ?? '',
+          clues: [],
+          imagePrompt: map.image_prompt ?? '',
+          updatedAt: now,
+        }
+        await db.places.put(created)
+      } else {
+        const next: Place = {
+          ...prev,
+          name: map.name ?? prev.name,
+          description: map.description ?? prev.description,
+          imagePrompt: map.image_prompt ?? prev.imagePrompt,
+          updatedAt: now,
+        }
+        await db.places.put(next)
+      }
+    }
+
+    for (const character of data.characters_upsert ?? []) {
+      const prev = await db.characters.get(character.id)
+      if (!prev) {
+        const created: Character = {
+          id: character.id,
+          worldId,
+          name: character.name ?? '未命名人物',
+          bio: character.bio ?? '',
+          panel: mergePanel({}, character.panel_patch),
+          items: mergeItems([], character.items_add),
+          skills: [],
+          imagePrompt: character.image_prompt ?? '',
+          updatedAt: now,
+        }
+        await db.characters.put(created)
+      } else {
+        const next: Character = {
+          ...prev,
+          name: character.name ?? prev.name,
+          bio: character.bio ?? prev.bio,
+          panel: mergePanel(prev.panel, character.panel_patch),
+          items: mergeItems(prev.items, character.items_add),
+          imagePrompt: character.image_prompt ?? prev.imagePrompt,
+          updatedAt: now,
+        }
+        await db.characters.put(next)
+      }
+    }
+
+    const story = data.story_append
+    if (story) {
+      const prev = await db.storyNodes.get(story.id)
+      if (!prev) {
+        const existingNodes = await db.storyNodes.where('worldId').equals(worldId).toArray()
+        const maxOrder = existingNodes.reduce((max, node) => Math.max(max, node.sortOrder), 0)
+        await db.storyNodes.put({
+          id: story.id,
+          worldId,
+          sortOrder: maxOrder + 1,
+          chapterTitle: story.chapter_title ?? '',
+          stage: story.stage ?? '',
+          locationId: story.location_id ?? null,
+          presentCharacterIds: story.present_character_ids ?? [],
+          content: story.content,
+          changeSummary: story.change_summary ?? [],
+          nextChoices: story.next_choices ?? [],
+          createdAt: now,
+        })
+      } else {
+        await db.storyNodes.put({
+          ...prev,
+          chapterTitle: story.chapter_title ?? prev.chapterTitle,
+          stage: story.stage ?? prev.stage,
+          locationId: story.location_id ?? prev.locationId,
+          presentCharacterIds: story.present_character_ids ?? prev.presentCharacterIds,
+          content: story.content,
+          changeSummary: story.change_summary ?? prev.changeSummary,
+          nextChoices: story.next_choices ?? prev.nextChoices,
+        })
+      }
+    }
+  })
+
+  return worldId
+}
