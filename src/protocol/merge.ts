@@ -11,6 +11,22 @@ export function mergePanel(
   return { ...current, ...patch }
 }
 
+/** 手动保存面板：变更走 mergePanel，被删掉的键才会移除。 */
+export function applyPanelEdits(
+  current: Record<string, string | number | boolean>,
+  next: Record<string, string | number | boolean>,
+): Record<string, string | number | boolean> {
+  const patch: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(next)) {
+    if (current[key] !== value) patch[key] = value
+  }
+  const merged = mergePanel(current, patch)
+  for (const key of Object.keys(merged)) {
+    if (!(key in next)) delete merged[key]
+  }
+  return merged
+}
+
 export function mergeItems(current: string[], add: string[] | undefined): string[] {
   if (!add || add.length === 0) return [...current]
   const next = [...current]

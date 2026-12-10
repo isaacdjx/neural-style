@@ -1,1 +1,1 @@
-export { MapPanel } from './MapPanel'
+export { ClueList, MapPanel } from './MapPanel'

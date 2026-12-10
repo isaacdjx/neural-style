@@ -1,1 +1,1 @@
-export { CharacterPanel } from './CharacterPanel'
+export { CharacterPanel, SelectedCharacter } from './CharacterPanel'
