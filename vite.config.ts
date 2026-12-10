@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg'],
+        includeAssets: ['favicon.svg', 'pwa-192.png', 'pwa-512.png'],
         scope: base,
         manifest: {
           name: '副本工坊',
