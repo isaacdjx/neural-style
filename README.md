@@ -26,9 +26,9 @@
 | 本地库 | Dexie.js（IndexedDB） |
 | 可安装与离线 | vite-plugin-pwa |
 | 导入校验 | Zod |
-| 后续阶段会用到 | jsonrepair、browser-image-compression、JSZip |
-
-后三个包已经装上，分别留给协议容错解析、图片压缩和整包导入导出。这一版还没有接上具体功能。
+| 协议容错 | jsonrepair |
+| 图片压缩 | browser-image-compression |
+| 整包同步 | JSZip |
 
 ## 本地开发
 
@@ -49,6 +49,20 @@ npm run preview     # 预览构建结果
 
 静态文件可以放到 Vercel、Cloudflare Pages 或 GitHub Pages。不需要服务器。
 
+## 添加到主屏幕
+
+生产构建会生成 manifest 和 service worker。用手机浏览器打开已部署的地址后，可以把它当成离线应用。
+
+iOS Safari：点底部分享按钮，选择「添加到主屏幕」，再点「添加」。
+
+Android Chrome：点右上角菜单，选择「安装应用」或「添加到主屏幕」。
+
+## 数据
+
+创建副本、导出 Prompt、粘贴导入、人物面板、地图、剧情编辑和项目包都写在浏览器的 IndexedDB 里。导入前会显示字段差异，确认后才会写入，并可以用「撤销上次导入」回到写入前。项目包是 zip，里面有 `instanceforge.json` 和图片文件。
+
+这一版不调用模型 API，也不做 Gist 或 WebDAV 同步。
+
 ## 目录
 
 ```text
@@ -67,4 +81,4 @@ docs/SPEC.md           产品与技术方案
 docs/ROADMAP.md        Phase 1–3 可勾选任务
 ```
 
-当前界面是工作台骨架：电脑端三栏，手机端上中下加底栏。创建副本、导出、导入、编辑和图片都还没做，对应任务在路线图里。
+电脑端是三栏工作台，手机端是顶栏、剧情流和底栏。阶段任务的完成情况见路线图。

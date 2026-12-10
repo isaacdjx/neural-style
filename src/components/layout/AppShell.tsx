@@ -1,3 +1,4 @@
+import { ArchiveDialog } from '@/components/ArchiveDialog'
 import { ImportDialog } from '@/components/ImportDialog'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { useEnsureCurrentWorld } from '@/hooks/useWorldData'
@@ -62,6 +63,7 @@ export function AppShell() {
       </div>
 
       <ImportDialog />
+      <ArchiveDialog />
     </div>
   )
 }

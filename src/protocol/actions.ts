@@ -1,5 +1,6 @@
 import { readClipboard, writeClipboard } from '@/lib/clipboard'
 import { formatWorldState } from '@/protocol/context'
+import { diffProtocol } from '@/protocol/diff'
 import { buildExportPrompt } from '@/protocol/exportPrompt'
 import { parseProtocolText } from '@/protocol/importParser'
 import { db } from '@/lib/db'
@@ -51,11 +52,22 @@ export async function beginImport(): Promise<void> {
     flow.openPaste()
     return
   }
+  await stageParsedImport(text)
+}
+
+export async function stageParsedImport(text: string): Promise<void> {
+  const flow = useImportFlow.getState()
   const parsed = parseProtocolText(text)
   if (!parsed.ok) {
     flow.openPaste(text)
     flow.setError(parsed.error)
     return
   }
-  flow.openConfirm(parsed.data)
+  try {
+    const entries = await diffProtocol(parsed.data, useWorkspace.getState().currentWorldId)
+    flow.openConfirm(parsed.data, entries)
+  } catch (caught) {
+    flow.openPaste(text)
+    flow.setError(caught instanceof Error ? caught.message : '无法对比变更')
+  }
 }

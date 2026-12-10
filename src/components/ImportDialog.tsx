@@ -2,9 +2,8 @@ import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { db } from '@/lib/db'
-import { applyProtocol } from '@/protocol/merge'
-import { parseProtocolText } from '@/protocol/importParser'
+import { stageParsedImport } from '@/protocol/actions'
+import { commitImport } from '@/protocol/snapshot'
 import { summarizePayload } from '@/protocol/summary'
 import { useImportFlow } from '@/stores/importFlow'
 import { useWorkspace } from '@/stores/workspace'
@@ -14,29 +13,20 @@ export function ImportDialog() {
   const draft = useImportFlow((state) => state.draft)
   const error = useImportFlow((state) => state.error)
   const pending = useImportFlow((state) => state.pending)
+  const entries = useImportFlow((state) => state.entries)
   const setDraft = useImportFlow((state) => state.setDraft)
-  const setError = useImportFlow((state) => state.setError)
-  const openConfirm = useImportFlow((state) => state.openConfirm)
   const close = useImportFlow((state) => state.close)
+  const setError = useImportFlow((state) => state.setError)
   const currentWorldId = useWorkspace((state) => state.currentWorldId)
   const setCurrentWorldId = useWorkspace((state) => state.setCurrentWorldId)
   const setNotice = useWorkspace((state) => state.setNotice)
   const [saving, setSaving] = useState(false)
 
-  function review(raw: string) {
-    const parsed = parseProtocolText(raw)
-    if (!parsed.ok) {
-      setError(parsed.error)
-      return
-    }
-    openConfirm(parsed.data)
-  }
-
   async function confirm() {
     if (!pending || saving) return
     setSaving(true)
     try {
-      const worldId = await applyProtocol(pending, currentWorldId)
+      const worldId = await commitImport(pending, currentWorldId)
       setCurrentWorldId(worldId)
       setNotice('已写入本地库')
       close()
@@ -57,15 +47,36 @@ export function ImportDialog() {
       <DialogContent aria-describedby="import-summary">
         <DialogTitle>{pending ? '确认写入' : '粘贴导入'}</DialogTitle>
         <DialogDescription id="import-summary">
-          {pending ? '取消不会改动本地库。' : '剪贴板读不到内容时，把模型回复贴在这里。'}
+          {pending ? '绿色是新增，黄色是修改。取消不会改动本地库。' : '剪贴板读不到内容时，把模型回复贴在这里。'}
         </DialogDescription>
 
         {pending ? (
-          <ul className="mt-3 flex flex-col gap-1 text-sm">
-            {summarizePayload(pending).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          <>
+            <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
+              {summarizePayload(pending).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {entries.length === 0 ? (
+              <p className="mt-3 text-sm">没有需要写入的变更。</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-1">
+                {entries.map((entry) => (
+                  <li
+                    key={`${entry.kind}-${entry.label}-${entry.after}`}
+                    className={
+                      entry.kind === 'add'
+                        ? 'rounded-md bg-green-500/15 px-2 py-1 text-sm text-green-300'
+                        : 'rounded-md bg-yellow-500/15 px-2 py-1 text-sm text-yellow-200'
+                    }
+                  >
+                    {entry.label}
+                    {entry.before !== undefined ? `：${entry.before} → ${entry.after}` : `：${entry.after}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ) : (
           <textarea
             value={draft}
@@ -76,22 +87,18 @@ export function ImportDialog() {
           />
         )}
 
-        {error ? (
-          <pre className="mt-3 whitespace-pre-wrap text-xs text-destructive">{error}</pre>
-        ) : null}
-
-        <p className="mt-3 text-xs text-muted-foreground">本地库 {db.name}</p>
+        {error ? <pre className="mt-3 whitespace-pre-wrap text-xs text-destructive">{error}</pre> : null}
 
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" onClick={close} disabled={saving}>
             取消
           </Button>
           {pending ? (
-            <Button onClick={() => void confirm()} disabled={saving}>
+            <Button onClick={() => void confirm()} disabled={saving || entries.length === 0}>
               {saving ? '写入中' : '确认写入'}
             </Button>
           ) : (
-            <Button onClick={() => review(draft)}>解析</Button>
+            <Button onClick={() => void stageParsedImport(draft)}>解析</Button>
           )}
         </div>
       </DialogContent>

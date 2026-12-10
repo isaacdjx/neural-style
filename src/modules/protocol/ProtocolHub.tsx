@@ -1,9 +1,11 @@
 import { ClipboardCopy, ClipboardPaste } from 'lucide-react'
 
+import { ArchiveControls } from '@/components/ArchiveDialog'
 import { Button } from '@/components/ui/button'
 import { useCharacters, usePlaces } from '@/hooks/useWorldData'
 import { beginImport, exportCurrentPrompt } from '@/protocol/actions'
 import { PROTOCOL_ID } from '@/protocol/schema'
+import { undoLatest } from '@/protocol/snapshot'
 import { useWorkspace } from '@/stores/workspace'
 
 export function ProtocolHub() {
@@ -21,6 +23,7 @@ export function ProtocolHub() {
   const selectedPlaceIds = useWorkspace((state) => state.selectedPlaceIds)
   const togglePlaceExport = useWorkspace((state) => state.togglePlaceExport)
   const copyFallback = useWorkspace((state) => state.copyFallback)
+  const setNotice = useWorkspace((state) => state.setNotice)
 
   return (
     <section className="flex flex-col gap-4 p-4" aria-labelledby="protocol-hub-title">
@@ -91,6 +94,19 @@ export function ProtocolHub() {
           <ClipboardPaste />
           粘贴导入
         </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            if (!worldId) return
+            void undoLatest(worldId)
+              .then(() => setNotice('已撤销上次导入'))
+              .catch((caught: unknown) => setNotice(caught instanceof Error ? caught.message : '撤销失败'))
+          }}
+          disabled={!worldId}
+        >
+          撤销上次导入
+        </Button>
+        <ArchiveControls />
       </div>
 
       {copyFallback ? (
