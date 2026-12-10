@@ -39,7 +39,9 @@ npm install
 npm run dev
 ```
 
-`npm run dev` 会打印本地地址，用浏览器打开即可。
+`npm run dev` 会打印本地地址，用浏览器打开即可。开发服务器在站点根路径运行。
+
+`npm run build` 按 GitHub Pages 项目站打包，资源前缀是 `/neural-style/`。线上地址是 https://isaacdjx.github.io/neural-style/ 。应用没有前端路由，刷新这个地址会回到同一页。
 
 ```bash
 npm run typecheck   # 只做类型检查
