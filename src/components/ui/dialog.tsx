@@ -43,3 +43,7 @@ export function DialogDescription({
     <DialogPrimitive.Description className={cn('text-sm text-muted-foreground', className)} {...props} />
   )
 }
+
+export function DialogClose(props: ComponentProps<typeof DialogPrimitive.Close>) {
+  return <DialogPrimitive.Close {...props} />
+}

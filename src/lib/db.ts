@@ -103,8 +103,8 @@ export class InstanceForgeDB extends Dexie {
   storyNodes!: Table<StoryNode, string>
   snapshots!: Table<Snapshot, string>
 
-  constructor() {
-    super('instanceforge')
+  constructor(name = 'instanceforge') {
+    super(name)
     this.version(1).stores({
       worlds: 'id, updatedAt',
       places: 'id, worldId, updatedAt',
@@ -152,4 +152,49 @@ export class InstanceForgeDB extends Dexie {
   }
 }
 
-export const db = new InstanceForgeDB()
+/** 浏览器里的库。没有选择文件夹时用它，选择文件夹也不会把它清掉。 */
+export const browserDb = new InstanceForgeDB('instanceforge')
+
+/** 当前打开的文件夹在内存里的工作副本。文件才是这份数据的本体。 */
+export const folderDb = new InstanceForgeDB('instanceforge-folder')
+
+let activeDb: InstanceForgeDB = browserDb
+let libraryGeneration = 0
+const libraryListeners = new Set<() => void>()
+
+export function getActiveDb(): InstanceForgeDB {
+  return activeDb
+}
+
+export function getLibraryGeneration(): number {
+  return libraryGeneration
+}
+
+export function onLibraryChange(listener: () => void): () => void {
+  libraryListeners.add(listener)
+  return () => {
+    libraryListeners.delete(listener)
+  }
+}
+
+/** 切换当前库。force 用来在同一份库被重新加载后刷新界面。 */
+export function setActiveDb(next: InstanceForgeDB, force = false): void {
+  if (!force && next === activeDb) return
+  activeDb = next
+  libraryGeneration += 1
+  for (const listener of libraryListeners) listener()
+}
+
+/**
+ * 调用点仍然写 `db.*`。
+ * 没打开文件夹时落到浏览器库，打开文件夹后落到文件夹的工作副本。
+ */
+export const db: InstanceForgeDB = new Proxy({} as InstanceForgeDB, {
+  get(_target, property) {
+    const value = Reflect.get(activeDb, property, activeDb) as unknown
+    return typeof value === 'function' ? value.bind(activeDb) : value
+  },
+  set(_target, property, value) {
+    return Reflect.set(activeDb, property, value, activeDb)
+  },
+})

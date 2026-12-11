@@ -1,68 +1,84 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 
-import { db } from '@/lib/db'
+import { db, getLibraryGeneration, onLibraryChange } from '@/lib/db'
 import { charactersInWorld, ensureLibrary } from '@/lib/library'
+import { restoreLibraryDirectory } from '@/lib/libraryFolder'
 import { useWorkspace } from '@/stores/workspace'
 
+function useLibraryGeneration(): number {
+  const [generation, setGeneration] = useState(getLibraryGeneration)
+  useEffect(() => onLibraryChange(() => setGeneration(getLibraryGeneration())), [])
+  return generation
+}
+
 export function useBooks() {
-  return useLiveQuery(() => db.books.orderBy('updatedAt').reverse().toArray())
+  const generation = useLibraryGeneration()
+  return useLiveQuery(() => db.books.orderBy('updatedAt').reverse().toArray(), [generation])
 }
 
 export function useWorlds() {
-  return useLiveQuery(() => db.worlds.toArray())
+  const generation = useLibraryGeneration()
+  return useLiveQuery(() => db.worlds.toArray(), [generation])
 }
 
 export function useCurrentBook() {
+  const generation = useLibraryGeneration()
   const currentBookId = useWorkspace((state) => state.currentBookId)
   return useLiveQuery(async () => {
     if (!currentBookId) return null
     return (await db.books.get(currentBookId)) ?? null
-  }, [currentBookId])
+  }, [currentBookId, generation])
 }
 
 export function useWorldsByBook(bookId: string | null) {
+  const generation = useLibraryGeneration()
   return useLiveQuery(async () => {
     if (!bookId) return []
     const worlds = await db.worlds.where('bookId').equals(bookId).toArray()
     return worlds.sort((a, b) => b.updatedAt - a.updatedAt)
-  }, [bookId])
+  }, [bookId, generation])
 }
 
 export function useCurrentWorld() {
+  const generation = useLibraryGeneration()
   const currentWorldId = useWorkspace((state) => state.currentWorldId)
   return useLiveQuery(async () => {
     if (!currentWorldId) return null
     return (await db.worlds.get(currentWorldId)) ?? null
-  }, [currentWorldId])
+  }, [currentWorldId, generation])
 }
 
 export function useBookCharacters(bookId: string | null) {
+  const generation = useLibraryGeneration()
   return useLiveQuery(async () => {
     if (!bookId) return []
     return db.characters.where('bookId').equals(bookId).sortBy('name')
-  }, [bookId])
+  }, [bookId, generation])
 }
 
 export function useCharacters(worldId: string | null) {
+  const generation = useLibraryGeneration()
   return useLiveQuery(async () => {
     if (!worldId) return []
     return charactersInWorld(worldId)
-  }, [worldId])
+  }, [worldId, generation])
 }
 
 export function usePlaces(worldId: string | null) {
+  const generation = useLibraryGeneration()
   return useLiveQuery(async () => {
     if (!worldId) return []
     return db.places.where('worldId').equals(worldId).sortBy('name')
-  }, [worldId])
+  }, [worldId, generation])
 }
 
 export function useStoryNodes(worldId: string | null) {
+  const generation = useLibraryGeneration()
   return useLiveQuery(async () => {
     if (!worldId) return []
     return db.storyNodes.where('worldId').equals(worldId).sortBy('sortOrder')
-  }, [worldId])
+  }, [worldId, generation])
 }
 
 /** 打开本地库，并把还没归书的旧副本收进一本书。 */
@@ -73,6 +89,7 @@ export function usePrepareLibrary() {
   useEffect(() => {
     let cancelled = false
     void ensureLibrary()
+      .then(() => restoreLibraryDirectory())
       .then(() => {
         if (!cancelled) setState('ready')
       })
