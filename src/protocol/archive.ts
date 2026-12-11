@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 
-import { db, type Character, type Place, type StoryNode, type World } from '@/lib/db'
+import { db, type Book, type Character, type Place, type StoryNode, type World } from '@/lib/db'
+import { ensureLibrary } from '@/lib/library'
 
 const DATA_FILE = 'instanceforge.json'
 
@@ -8,13 +9,20 @@ interface ArchivePlace extends Omit<Place, 'image'> {
   imageFile?: string
 }
 
-interface ArchiveCharacter extends Omit<Character, 'portrait'> {
+interface ArchiveCharacter extends Omit<Character, 'portrait' | 'bookId' | 'enteredWorldIds'> {
+  bookId?: string
+  enteredWorldIds?: string[]
   portraitFile?: string
 }
 
+interface ArchiveWorld extends Omit<World, 'bookId'> {
+  bookId?: string
+}
+
 interface ArchiveFile {
-  version: 1
-  worlds: World[]
+  version: 1 | 2
+  books?: Book[]
+  worlds: ArchiveWorld[]
   places: ArchivePlace[]
   characters: ArchiveCharacter[]
   storyNodes: StoryNode[]
@@ -30,7 +38,8 @@ function isArchiveFile(value: unknown): value is ArchiveFile {
   if (!value || typeof value !== 'object') return false
   const record = value as Partial<ArchiveFile>
   return (
-    record.version === 1 &&
+    (record.version === 1 || record.version === 2) &&
+    (record.books === undefined || Array.isArray(record.books)) &&
     Array.isArray(record.worlds) &&
     Array.isArray(record.places) &&
     Array.isArray(record.characters) &&
@@ -40,14 +49,16 @@ function isArchiveFile(value: unknown): value is ArchiveFile {
 
 export async function exportArchive(): Promise<Blob> {
   const zip = new JSZip()
-  const [worlds, places, characters, storyNodes] = await Promise.all([
+  const [books, worlds, places, characters, storyNodes] = await Promise.all([
+    db.books.toArray(),
     db.worlds.toArray(),
     db.places.toArray(),
     db.characters.toArray(),
     db.storyNodes.toArray(),
   ])
   const data: ArchiveFile = {
-    version: 1,
+    version: 2,
+    books,
     worlds,
     places: places.map((place) => {
       const { image, ...rest } = place
@@ -98,17 +109,23 @@ export async function readArchive(file: Blob): Promise<ArchivePlan> {
     images.set(name, await image.async('blob'))
   }
 
-  const existing = new Set((await db.worlds.toArray()).map((world) => world.id))
-  const summary =
+  const [existingWorlds, existingBooks] = await Promise.all([db.worlds.toArray(), db.books.toArray()])
+  const existing = new Set(existingWorlds.map((world) => world.id))
+  const knownBooks = new Set(existingBooks.map((book) => book.id))
+  const bookLines = (parsed.books ?? []).map(
+    (book) => `${knownBooks.has(book.id) ? '覆盖' : '新增'}书籍：${book.name}`,
+  )
+  const worldLines =
     parsed.worlds.length === 0
       ? ['压缩包里没有副本']
       : parsed.worlds.map((world) => `${existing.has(world.id) ? '覆盖' : '新增'}副本：${world.name}`)
-  return { summary, data: parsed, images }
+  return { summary: [...bookLines, ...worldLines], data: parsed, images }
 }
 
 export async function applyArchive(plan: ArchivePlan): Promise<void> {
   const worldIds = new Set(plan.data.worlds.map((world) => world.id))
-  await db.transaction('rw', db.worlds, db.places, db.characters, db.storyNodes, async () => {
+  await db.transaction('rw', db.books, db.worlds, db.places, db.characters, db.storyNodes, async () => {
+    for (const book of plan.data.books ?? []) await db.books.put(book)
     for (const worldId of worldIds) {
       const nextPlaces = new Set(plan.data.places.filter((place) => place.worldId === worldId).map((place) => place.id))
       const nextCharacters = new Set(
@@ -128,15 +145,21 @@ export async function applyArchive(plan: ArchivePlan): Promise<void> {
       }
     }
 
-    for (const world of plan.data.worlds) await db.worlds.put(world)
+    for (const world of plan.data.worlds) await db.worlds.put({ ...world, bookId: world.bookId ?? '' })
     for (const place of plan.data.places) {
       const { imageFile, ...rest } = place
       await db.places.put({ ...rest, image: imageFile ? plan.images.get(imageFile) : undefined })
     }
     for (const character of plan.data.characters) {
       const { portraitFile, ...rest } = character
-      await db.characters.put({ ...rest, portrait: portraitFile ? plan.images.get(portraitFile) : undefined })
+      await db.characters.put({
+        ...rest,
+        bookId: rest.bookId ?? '',
+        enteredWorldIds: rest.enteredWorldIds ?? (rest.worldId ? [rest.worldId] : []),
+        portrait: portraitFile ? plan.images.get(portraitFile) : undefined,
+      })
     }
     for (const node of plan.data.storyNodes) await db.storyNodes.put(node)
   })
+  await ensureLibrary()
 }

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { db } from '@/lib/db'
 import { applyArchive } from '@/protocol/archive'
 import { downloadArchive, stageArchive, useArchiveFlow } from '@/stores/archiveFlow'
 import { useWorkspace } from '@/stores/workspace'
@@ -36,13 +37,15 @@ export function ArchiveDialog() {
   const error = useArchiveFlow((state) => state.error)
   const close = useArchiveFlow((state) => state.close)
   const setNotice = useWorkspace((state) => state.setNotice)
-  const setCurrentWorldId = useWorkspace((state) => state.setCurrentWorldId)
+  const openBook = useWorkspace((state) => state.openBook)
 
   async function confirm() {
     if (!plan) return
     await applyArchive(plan)
     const first = plan.data.worlds[0]
-    if (first) setCurrentWorldId(first.id)
+    const stored = first ? await db.worlds.get(first.id) : undefined
+    const bookId = stored?.bookId || plan.data.books?.[0]?.id
+    if (bookId) openBook(bookId)
     setNotice('已导入项目包')
     close()
   }

@@ -161,9 +161,7 @@ export function StoryFlow() {
             剧情流
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            {worldId
-              ? '确认导入之后，每一段会变成一张卡片：章节标题、可选场景图、可编辑正文，以及段末的状态变动。现在还没有节点。'
-              : '先在左侧创建一个副本。确认导入之后，剧情会按顺序出现在这里。'}
+            你已经在这个世界里。确认导入之后，每一段会变成一张卡片：章节标题、可选场景图、可编辑正文，以及段末的状态变动。现在还没有节点。
           </p>
         </div>
         <ol className="flex flex-col gap-3">

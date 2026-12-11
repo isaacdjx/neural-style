@@ -1,11 +1,32 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import { db } from '@/lib/db'
+import { charactersInWorld, ensureLibrary } from '@/lib/library'
 import { useWorkspace } from '@/stores/workspace'
 
+export function useBooks() {
+  return useLiveQuery(() => db.books.orderBy('updatedAt').reverse().toArray())
+}
+
 export function useWorlds() {
-  return useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
+  return useLiveQuery(() => db.worlds.toArray())
+}
+
+export function useCurrentBook() {
+  const currentBookId = useWorkspace((state) => state.currentBookId)
+  return useLiveQuery(async () => {
+    if (!currentBookId) return null
+    return (await db.books.get(currentBookId)) ?? null
+  }, [currentBookId])
+}
+
+export function useWorldsByBook(bookId: string | null) {
+  return useLiveQuery(async () => {
+    if (!bookId) return []
+    const worlds = await db.worlds.where('bookId').equals(bookId).toArray()
+    return worlds.sort((a, b) => b.updatedAt - a.updatedAt)
+  }, [bookId])
 }
 
 export function useCurrentWorld() {
@@ -16,10 +37,17 @@ export function useCurrentWorld() {
   }, [currentWorldId])
 }
 
+export function useBookCharacters(bookId: string | null) {
+  return useLiveQuery(async () => {
+    if (!bookId) return []
+    return db.characters.where('bookId').equals(bookId).sortBy('name')
+  }, [bookId])
+}
+
 export function useCharacters(worldId: string | null) {
   return useLiveQuery(async () => {
     if (!worldId) return []
-    return db.characters.where('worldId').equals(worldId).sortBy('name')
+    return charactersInWorld(worldId)
   }, [worldId])
 }
 
@@ -37,14 +65,26 @@ export function useStoryNodes(worldId: string | null) {
   }, [worldId])
 }
 
-/** 库加载完成后，若当前 id 失效，切到最近更新的副本。 */
-export function useEnsureCurrentWorld() {
-  const worlds = useWorlds()
-  const currentWorldId = useWorkspace((state) => state.currentWorldId)
-  const setCurrentWorldId = useWorkspace((state) => state.setCurrentWorldId)
+/** 打开本地库，并把还没归书的旧副本收进一本书。 */
+export function usePrepareLibrary() {
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
-    if (!worlds || currentWorldId || !worlds[0]) return
-    setCurrentWorldId(worlds[0].id)
-  }, [worlds, currentWorldId, setCurrentWorldId])
+    let cancelled = false
+    void ensureLibrary()
+      .then(() => {
+        if (!cancelled) setState('ready')
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setState('error')
+        setMessage(error instanceof Error ? error.message : '本地库没有打开')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return { state, message }
 }

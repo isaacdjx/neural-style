@@ -1,5 +1,6 @@
 import { db, type Character, type Place, type StoryNode, type World } from '@/lib/db'
 import { createId } from '@/lib/ids'
+import { charactersInWorld, ensureLibrary } from '@/lib/library'
 
 import { applyProtocol, resolveWorldId } from './merge'
 import type { InstanceForgeV1 } from './schema'
@@ -17,11 +18,20 @@ function isPayload(value: unknown): value is SnapshotPayload {
   return Array.isArray(record.places) && Array.isArray(record.characters) && Array.isArray(record.storyNodes)
 }
 
+function normalizeCharacter(character: Character): Character {
+  const entered = Array.isArray(character.enteredWorldIds)
+    ? character.enteredWorldIds
+    : character.worldId
+      ? [character.worldId]
+      : []
+  return { ...character, bookId: character.bookId ?? '', enteredWorldIds: entered }
+}
+
 export async function captureSnapshot(worldId: string, label: string): Promise<void> {
   const world = (await db.worlds.get(worldId)) ?? null
   const places = world ? await db.places.where('worldId').equals(worldId).toArray() : []
-  const characters = world ? await db.characters.where('worldId').equals(worldId).toArray() : []
-  const storyNodes = world ? await db.storyNodes.where('worldId').equals(worldId).toArray() : []
+  const characters = world ? await charactersInWorld(worldId) : []
+  const storyNodes = world ? await db.storyNodes.where('worldId').equals(worldId).sortBy('sortOrder') : []
   await db.snapshots.add({
     id: createId('snap'),
     worldId,
@@ -61,12 +71,21 @@ export async function undoLatest(worldId: string): Promise<void> {
       (row) => db.places.put(row),
       (id) => db.places.delete(id),
     )
-    await replaceChildren(
-      await db.characters.where('worldId').equals(worldId).toArray(),
-      payload.characters,
-      (row) => db.characters.put(row),
-      (id) => db.characters.delete(id),
-    )
+    const currentCharacters = await charactersInWorld(worldId)
+    const keptCharacters = new Set(payload.characters.map((character) => character.id))
+    for (const character of currentCharacters) {
+      if (keptCharacters.has(character.id)) continue
+      const entered = (character.enteredWorldIds ?? []).filter((id) => id !== worldId)
+      if (entered.length === 0 && (!character.worldId || character.worldId === worldId)) {
+        await db.characters.delete(character.id)
+      } else {
+        await db.characters.update(character.id, {
+          enteredWorldIds: entered,
+          worldId: character.worldId === worldId ? (entered[0] ?? '') : character.worldId,
+        })
+      }
+    }
+    for (const character of payload.characters) await db.characters.put(normalizeCharacter(character))
     await replaceChildren(
       await db.storyNodes.where('worldId').equals(worldId).toArray(),
       payload.storyNodes,
@@ -75,6 +94,7 @@ export async function undoLatest(worldId: string): Promise<void> {
     )
     await db.snapshots.delete(latest.id)
   })
+  await ensureLibrary()
 }
 
 /** 先写快照。快照失败时不会写入新数据。 */

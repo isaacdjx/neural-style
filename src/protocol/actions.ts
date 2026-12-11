@@ -4,6 +4,7 @@ import { diffProtocol } from '@/protocol/diff'
 import { buildExportPrompt } from '@/protocol/exportPrompt'
 import { parseProtocolText } from '@/protocol/importParser'
 import { db } from '@/lib/db'
+import { charactersInWorld } from '@/lib/library'
 import { useImportFlow } from '@/stores/importFlow'
 import { useWorkspace } from '@/stores/workspace'
 
@@ -11,9 +12,7 @@ export async function exportCurrentPrompt(): Promise<void> {
   const state = useWorkspace.getState()
   const world = state.currentWorldId ? await db.worlds.get(state.currentWorldId) : undefined
   const characters = state.currentWorldId
-    ? (await db.characters.where('worldId').equals(state.currentWorldId).toArray()).filter((item) =>
-        state.selectedCharacterIds.includes(item.id),
-      )
+    ? (await charactersInWorld(state.currentWorldId)).filter((item) => state.selectedCharacterIds.includes(item.id))
     : []
   const places = state.currentWorldId
     ? (await db.places.where('worldId').equals(state.currentWorldId).toArray()).filter((item) =>
