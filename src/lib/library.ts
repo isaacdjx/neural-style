@@ -1,12 +1,13 @@
-import { db, MIGRATED_BOOK_NAME, type Book, type Character } from '@/lib/db'
+import { db, MIGRATED_BOOK_NAME, type Book, type Character, type InstanceForgeDB } from '@/lib/db'
 import { createId } from '@/lib/ids'
 
 /** 还没有 bookId 的旧副本、以及缺字段的人物，收进同一本书。 */
-export async function ensureLibrary(): Promise<void> {
+export async function ensureLibrary(source?: InstanceForgeDB): Promise<void> {
+  const database = source ?? db
   const [books, worlds, characters] = await Promise.all([
-    db.books.toArray(),
-    db.worlds.toArray(),
-    db.characters.toArray(),
+    database.books.toArray(),
+    database.worlds.toArray(),
+    database.characters.toArray(),
   ])
   const orphanWorlds = worlds.filter((world) => !world.bookId)
   const orphanCharacters = characters.filter(
@@ -24,12 +25,12 @@ export async function ensureLibrary(): Promise<void> {
       premise: '',
       updatedAt: Date.now(),
     }
-    await db.books.add(book)
+    await database.books.add(book)
   }
 
-  await db.transaction('rw', db.worlds, db.characters, async () => {
+  await database.transaction('rw', database.worlds, database.characters, async () => {
     for (const world of orphanWorlds) {
-      await db.worlds.update(world.id, { bookId })
+      await database.worlds.update(world.id, { bookId })
     }
     for (const character of characters) {
       const patch: Partial<Character> = {}
@@ -37,7 +38,7 @@ export async function ensureLibrary(): Promise<void> {
       if (!Array.isArray(character.enteredWorldIds)) {
         patch.enteredWorldIds = character.worldId ? [character.worldId] : []
       }
-      if (Object.keys(patch).length > 0) await db.characters.update(character.id, patch)
+      if (Object.keys(patch).length > 0) await database.characters.update(character.id, patch)
     }
   })
 }

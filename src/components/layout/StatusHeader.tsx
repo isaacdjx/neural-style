@@ -1,7 +1,9 @@
 import { ChevronRight } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { db } from '@/lib/db'
 import { useCurrentBook, useCurrentWorld } from '@/hooks/useWorldData'
+import { useLibrarySource } from '@/stores/librarySource'
 import { useWorkspace } from '@/stores/workspace'
 
 const STATUS_LABEL = {
@@ -24,6 +26,7 @@ export function StatusHeader() {
   const showBooks = useWorkspace((state) => state.showBooks)
   const leaveWorld = useWorkspace((state) => state.leaveWorld)
   const onShelf = !currentBookId && !currentWorldId
+  const setDirectoryOpen = useLibrarySource((state) => state.setDialogOpen)
 
   async function cycleRule(ruleId: string) {
     if (!world) return
@@ -71,6 +74,9 @@ export function StatusHeader() {
             </>
           ) : null}
         </nav>
+        <Button size="sm" variant="outline" onClick={() => setDirectoryOpen(true)}>
+          数据
+        </Button>
         {currentWorldId ? (
           <button type="button" className="max-w-[40%] shrink-0 text-right" onClick={toggleHeader} aria-expanded={expanded}>
             <p className="truncate text-xs font-medium">{world?.stage || '阶段待定'}</p>

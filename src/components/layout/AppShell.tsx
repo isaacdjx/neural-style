@@ -1,11 +1,13 @@
 import { ArchiveDialog } from '@/components/ArchiveDialog'
 import { ImportDialog } from '@/components/ImportDialog'
+import { LibraryDirectoryDialog } from '@/components/LibraryDirectoryDialog'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { usePrepareLibrary } from '@/hooks/useWorldData'
 import { BookDetail, BookShelf } from '@/modules/books'
 import { SelectedCharacter } from '@/modules/characters'
 import { ProtocolHub } from '@/modules/protocol'
 import { StoryFlow } from '@/modules/story'
+import { useLibrarySource } from '@/stores/librarySource'
 import { useWorkspace } from '@/stores/workspace'
 
 import { MobileBar } from './MobileBar'
@@ -19,6 +21,10 @@ export function AppShell() {
   const notice = useWorkspace((state) => state.notice)
   const currentWorldId = useWorkspace((state) => state.currentWorldId)
   const currentBookId = useWorkspace((state) => state.currentBookId)
+  const directoryMode = useLibrarySource((state) => state.mode)
+  const directoryName = useLibrarySource((state) => state.folderName)
+  const needsDirectoryPermission = useLibrarySource((state) => state.needsPermission)
+  const setDirectoryOpen = useLibrarySource((state) => state.setDialogOpen)
 
   if (library.state === 'loading') {
     return (
@@ -41,6 +47,19 @@ export function AppShell() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <StatusHeader />
+      {directoryMode === 'folder' ? (
+        <p className="border-b px-4 py-1.5 text-xs text-muted-foreground">
+          正在使用文件夹「{directoryName}」。浏览器里原来的库还在。
+        </p>
+      ) : null}
+      {needsDirectoryPermission ? (
+        <p className="flex items-center gap-3 border-b px-4 py-1.5 text-xs">
+          <span>上次的数据目录需要重新授权。</span>
+          <button type="button" className="text-primary" onClick={() => setDirectoryOpen(true)}>
+            去授权
+          </button>
+        </p>
+      ) : null}
       {notice ? (
         <p role="status" className="border-b px-4 py-1 text-xs text-muted-foreground">
           {notice}
@@ -91,6 +110,7 @@ export function AppShell() {
 
       <ImportDialog />
       <ArchiveDialog />
+      <LibraryDirectoryDialog />
     </div>
   )
 }

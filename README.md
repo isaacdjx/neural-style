@@ -69,7 +69,11 @@ Android Chrome：点右上角菜单，选择「安装应用」或「添加到主
 
 ## 数据
 
-书籍、小世界、导出 Prompt、粘贴导入、人物面板、地图、剧情编辑和项目包都写在浏览器的 IndexedDB 里。导入前会显示字段差异，确认后才会写入，并可以用「撤销上次导入」回到写入前。项目包是 zip，里面有 `instanceforge.json` 和图片文件。旧的项目包仍能导入，里面的副本会归进一本书。
+GitHub 上只有这个应用本身。书籍、小世界、人物、地图、剧情和图片由用户放在自己的文件夹里，格式见 [docs/LIBRARY.md](docs/LIBRARY.md)。顶栏「数据」可以选择文件夹并加载；没选文件夹时，仍使用浏览器里的 IndexedDB。已经在浏览器里的库可以写入所选文件夹。
+
+电脑上的 Chrome / Edge 能记住这个文件夹，之后的编辑会写回文件夹。手机浏览器通常不能持续写入所选文件夹，可以用「导入文件夹」读进浏览器库，或用进入小世界后的项目包 zip。
+
+导入协议前会显示字段差异，确认后才会写入，并可以用「撤销上次导入」回到写入前。项目包是 zip，里面有 `instanceforge.json` 和图片文件。旧的项目包仍能导入，里面的副本会归进一本书。
 
 这一版不调用模型 API，也不做 Gist 或 WebDAV 同步。
 
@@ -80,6 +84,7 @@ src/
   components/layout/   工作台壳：顶栏、侧栏、手机底栏
   components/ui/       shadcn/ui 组件
   lib/db.ts            Dexie 表：书籍、小世界、地点、人物、剧情、快照
+  lib/libraryFiles.ts  文件夹格式的读写
   modules/books/       书籍与小世界列表
   modules/worlds/      进入世界后的小世界元设定
   modules/maps/        地图与设定图
@@ -88,6 +93,7 @@ src/
   modules/protocol/    协议中枢界面
   protocol/            instance_forge_v1 的 schema、导出模板、解析入口
   stores/workspace.ts  当前目录和抽屉开关
+docs/LIBRARY.md        数据目录格式
 docs/SPEC.md           产品与技术方案
 docs/ROADMAP.md        Phase 1–3 可勾选任务
 ```
