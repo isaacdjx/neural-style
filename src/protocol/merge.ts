@@ -1,5 +1,6 @@
 import { db, type Character, type Place, type World, type WorldRule } from '@/lib/db'
 import { createId } from '@/lib/ids'
+import { ensureBookId } from '@/lib/library'
 
 import type { InstanceForgeV1 } from './schema'
 
@@ -62,12 +63,14 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
   const worldId = resolveWorldId(data, currentWorldId)
   const now = Date.now()
 
-  await db.transaction('rw', db.worlds, db.places, db.characters, db.storyNodes, async () => {
+  await db.transaction('rw', db.books, db.worlds, db.places, db.characters, db.storyNodes, async () => {
     const update = data.world_update
     const existing = await db.worlds.get(worldId)
+    const bookId = await ensureBookId(currentWorldId, existing?.bookId)
     if (!existing) {
       const created: World = {
         id: worldId,
+        bookId,
         name: update?.name ?? '未命名副本',
         summary: update?.summary ?? '',
         stage: update?.stage ?? '',
@@ -77,15 +80,16 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         updatedAt: now,
       }
       await db.worlds.put(created)
-    } else if (update) {
+    } else if (update || !existing.bookId) {
       const next: World = {
         ...existing,
-        name: update.name ?? existing.name,
-        summary: update.summary ?? existing.summary,
-        stage: update.stage ?? existing.stage,
-        goal: update.goal ?? existing.goal,
-        rules: appendRules(existing.rules, update.rules_add),
-        globalStats: update.global_stats
+        bookId,
+        name: update?.name ?? existing.name,
+        summary: update?.summary ?? existing.summary,
+        stage: update?.stage ?? existing.stage,
+        goal: update?.goal ?? existing.goal,
+        rules: appendRules(existing.rules, update?.rules_add),
+        globalStats: update?.global_stats
           ? { ...existing.globalStats, ...update.global_stats }
           : existing.globalStats,
         updatedAt: now,
@@ -118,12 +122,16 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
       }
     }
 
+    const worldRecord = await db.worlds.get(worldId)
+    const characterBookId = worldRecord?.bookId ?? bookId
     for (const character of data.characters_upsert ?? []) {
       const prev = await db.characters.get(character.id)
       if (!prev) {
         const created: Character = {
           id: character.id,
+          bookId: characterBookId,
           worldId,
+          enteredWorldIds: [worldId],
           name: character.name ?? '未命名人物',
           bio: character.bio ?? '',
           panel: mergePanel({}, character.panel_patch),
@@ -134,8 +142,15 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         }
         await db.characters.put(created)
       } else {
+        const entered = new Set(
+          Array.isArray(prev.enteredWorldIds) ? prev.enteredWorldIds : prev.worldId ? [prev.worldId] : [],
+        )
+        entered.add(worldId)
         const next: Character = {
           ...prev,
+          bookId: prev.bookId || characterBookId,
+          worldId: prev.worldId || worldId,
+          enteredWorldIds: [...entered],
           name: character.name ?? prev.name,
           bio: character.bio ?? prev.bio,
           panel: mergePanel(prev.panel, character.panel_patch),

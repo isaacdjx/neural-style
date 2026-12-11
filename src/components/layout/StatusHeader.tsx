@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { useCurrentWorld } from '@/hooks/useWorldData'
+import { useCurrentBook, useCurrentWorld } from '@/hooks/useWorldData'
 import { useWorkspace } from '@/stores/workspace'
 
 const STATUS_LABEL = {
@@ -9,9 +9,14 @@ const STATUS_LABEL = {
 } as const
 
 export function StatusHeader() {
+  const currentWorldId = useWorkspace((state) => state.currentWorldId)
+  const currentBookId = useWorkspace((state) => state.currentBookId)
   const world = useCurrentWorld()
+  const book = useCurrentBook()
   const expanded = useWorkspace((state) => state.headerExpanded)
   const toggleHeader = useWorkspace((state) => state.toggleHeader)
+  const showBooks = useWorkspace((state) => state.showBooks)
+  const leaveWorld = useWorkspace((state) => state.leaveWorld)
 
   async function cycleRule(ruleId: string) {
     if (!world) return
@@ -26,23 +31,38 @@ export function StatusHeader() {
 
   return (
     <header className="shrink-0 border-b">
-      <button
-        type="button"
-        className="flex h-14 w-full items-center justify-between gap-3 px-4 text-left"
-        onClick={toggleHeader}
-        aria-expanded={expanded}
-      >
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-sm font-semibold tracking-wide">副本工坊</span>
+      <div className="flex h-14 w-full items-center gap-2 px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-sm font-semibold tracking-wide">副本工坊</span>
           <span className="hidden text-xs text-muted-foreground sm:inline">InstanceForge</span>
+          {currentWorldId ? (
+            <button
+              type="button"
+              className="max-w-[40vw] truncate text-xs text-muted-foreground hover:text-foreground"
+              onClick={leaveWorld}
+            >
+              返回《{book?.name ?? '书籍'}》
+            </button>
+          ) : currentBookId ? (
+            <button type="button" className="truncate text-xs text-muted-foreground hover:text-foreground" onClick={showBooks}>
+              全部书籍
+            </button>
+          ) : null}
         </div>
-        <div className="min-w-0 text-right">
-          <p className="truncate text-xs font-medium">{world ? world.name : '尚未创建副本'}</p>
-          <p className="truncate text-[11px] text-muted-foreground">
-            {world ? `${world.stage || '阶段待定'} · ${world.goal || '目标待定'}` : '阶段待定 · 目标待定'}
-          </p>
-        </div>
-      </button>
+        {currentWorldId ? (
+          <button type="button" className="ml-auto min-w-0 text-right" onClick={toggleHeader} aria-expanded={expanded}>
+            <p className="truncate text-xs font-medium">{world?.name ?? '这个世界'}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {world ? `${world.stage || '阶段待定'} · ${world.goal || '目标待定'}` : '正在读取'}
+            </p>
+          </button>
+        ) : (
+          <div className="ml-auto min-w-0 text-right">
+            <p className="truncate text-xs font-medium">{book ? book.name : '尚未打开书籍'}</p>
+            <p className="truncate text-[11px] text-muted-foreground">{book ? '大世界' : '先选择或创建一本书'}</p>
+          </div>
+        )}
+      </div>
       {expanded && world ? (
         <div className="flex flex-col gap-3 border-t px-4 py-3 text-sm">
           {world.summary ? <p className="text-muted-foreground">{world.summary}</p> : null}

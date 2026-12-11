@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { db } from '@/lib/db'
 import { stageParsedImport } from '@/protocol/actions'
 import { commitImport } from '@/protocol/snapshot'
 import { summarizePayload } from '@/protocol/summary'
@@ -18,7 +19,7 @@ export function ImportDialog() {
   const close = useImportFlow((state) => state.close)
   const setError = useImportFlow((state) => state.setError)
   const currentWorldId = useWorkspace((state) => state.currentWorldId)
-  const setCurrentWorldId = useWorkspace((state) => state.setCurrentWorldId)
+  const enterWorld = useWorkspace((state) => state.enterWorld)
   const setNotice = useWorkspace((state) => state.setNotice)
   const [saving, setSaving] = useState(false)
 
@@ -27,7 +28,8 @@ export function ImportDialog() {
     setSaving(true)
     try {
       const worldId = await commitImport(pending, currentWorldId)
-      setCurrentWorldId(worldId)
+      const world = await db.worlds.get(worldId)
+      if (world?.bookId) enterWorld(world.id, world.bookId)
       setNotice('已写入本地库')
       close()
     } catch (caught) {

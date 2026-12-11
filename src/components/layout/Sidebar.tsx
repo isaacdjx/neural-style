@@ -3,16 +3,17 @@ import { BookOpen, Map as MapIcon, ScrollText, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CharacterPanel } from '@/modules/characters'
 import { ClueList, MapPanel } from '@/modules/maps'
-import { WorldLibrary } from '@/modules/worlds'
+import { WorldSettings } from '@/modules/worlds'
 import { useWorkspace, type LibraryPanel, type MobileSection } from '@/stores/workspace'
 
 const DESKTOP_TABS: { id: LibraryPanel; label: string; icon: typeof BookOpen }[] = [
-  { id: 'worlds', label: '世界', icon: BookOpen },
+  { id: 'settings', label: '设定', icon: BookOpen },
   { id: 'maps', label: '地图', icon: MapIcon },
   { id: 'characters', label: '人物', icon: Users },
 ]
 
 const MOBILE_TABS: { id: MobileSection; label: string; icon: typeof BookOpen }[] = [
+  { id: 'settings', label: '设定', icon: BookOpen },
   { id: 'characters', label: '人物', icon: Users },
   { id: 'maps', label: '地图', icon: MapIcon },
   { id: 'clues', label: '线索', icon: ScrollText },
@@ -55,9 +56,10 @@ export function Sidebar({ surface }: { surface: 'desktop' | 'mobile' }) {
         })}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {surface === 'desktop' && libraryPanel === 'worlds' ? <div className="p-4"><WorldLibrary /></div> : null}
+        {surface === 'desktop' && libraryPanel === 'settings' ? <WorldSettings /> : null}
         {surface === 'desktop' && libraryPanel === 'maps' ? <MapPanel /> : null}
         {surface === 'desktop' && libraryPanel === 'characters' ? <CharacterPanel showEditor={false} /> : null}
+        {surface === 'mobile' && mobileSection === 'settings' ? <WorldSettings /> : null}
         {surface === 'mobile' && mobileSection === 'characters' ? <CharacterPanel showEditor /> : null}
         {surface === 'mobile' && mobileSection === 'maps' ? <MapPanel /> : null}
         {surface === 'mobile' && mobileSection === 'clues' ? <ClueList /> : null}

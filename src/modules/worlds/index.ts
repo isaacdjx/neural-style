@@ -1,1 +1,1 @@
-export { WorldLibrary } from './WorldLibrary'
+export { WorldSettings } from './WorldSettings'
