@@ -1,3 +1,5 @@
+import { ChevronRight } from 'lucide-react'
+
 import { db } from '@/lib/db'
 import { useCurrentBook, useCurrentWorld } from '@/hooks/useWorldData'
 import { useWorkspace } from '@/stores/workspace'
@@ -8,6 +10,10 @@ const STATUS_LABEL = {
   solved: '已破解',
 } as const
 
+function CrumbSep() {
+  return <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
+}
+
 export function StatusHeader() {
   const currentWorldId = useWorkspace((state) => state.currentWorldId)
   const currentBookId = useWorkspace((state) => state.currentBookId)
@@ -17,6 +23,7 @@ export function StatusHeader() {
   const toggleHeader = useWorkspace((state) => state.toggleHeader)
   const showBooks = useWorkspace((state) => state.showBooks)
   const leaveWorld = useWorkspace((state) => state.leaveWorld)
+  const onShelf = !currentBookId && !currentWorldId
 
   async function cycleRule(ruleId: string) {
     if (!world) return
@@ -30,38 +37,46 @@ export function StatusHeader() {
   }
 
   return (
-    <header className="shrink-0 border-b">
-      <div className="flex h-14 w-full items-center gap-2 px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-sm font-semibold tracking-wide">副本工坊</span>
-          <span className="hidden text-xs text-muted-foreground sm:inline">InstanceForge</span>
-          {currentWorldId ? (
-            <button
-              type="button"
-              className="max-w-[40vw] truncate text-xs text-muted-foreground hover:text-foreground"
-              onClick={leaveWorld}
-            >
-              返回《{book?.name ?? '书籍'}》
-            </button>
-          ) : currentBookId ? (
-            <button type="button" className="truncate text-xs text-muted-foreground hover:text-foreground" onClick={showBooks}>
-              全部书籍
-            </button>
-          ) : null}
-        </div>
-        {currentWorldId ? (
-          <button type="button" className="ml-auto min-w-0 text-right" onClick={toggleHeader} aria-expanded={expanded}>
-            <p className="truncate text-xs font-medium">{world?.name ?? '这个世界'}</p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {world ? `${world.stage || '阶段待定'} · ${world.goal || '目标待定'}` : '正在读取'}
-            </p>
+    <header className="shrink-0 border-b bg-background/90 backdrop-blur">
+      <div className="flex h-14 w-full items-center gap-3 px-3 sm:px-4">
+        <nav aria-label="当前位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+          <button type="button" onClick={showBooks} className="shrink-0 font-semibold tracking-wide">
+            副本工坊
           </button>
-        ) : (
-          <div className="ml-auto min-w-0 text-right">
-            <p className="truncate text-xs font-medium">{book ? book.name : '尚未打开书籍'}</p>
-            <p className="truncate text-[11px] text-muted-foreground">{book ? '大世界' : '先选择或创建一本书'}</p>
-          </div>
-        )}
+          <span className="hidden text-xs text-muted-foreground sm:inline">InstanceForge</span>
+          <CrumbSep />
+          {onShelf ? (
+            <span className="truncate">书籍</span>
+          ) : (
+            <button type="button" onClick={showBooks} className="shrink-0 text-muted-foreground hover:text-foreground">
+              书籍
+            </button>
+          )}
+          {book ? (
+            <>
+              <CrumbSep />
+              {currentWorldId ? (
+                <button type="button" onClick={leaveWorld} className="truncate text-muted-foreground hover:text-foreground">
+                  {book.name}
+                </button>
+              ) : (
+                <span className="truncate font-medium">{book.name}</span>
+              )}
+            </>
+          ) : null}
+          {currentWorldId ? (
+            <>
+              <CrumbSep />
+              <span className="truncate font-medium">{world?.name ?? '这个世界'}</span>
+            </>
+          ) : null}
+        </nav>
+        {currentWorldId ? (
+          <button type="button" className="max-w-[40%] shrink-0 text-right" onClick={toggleHeader} aria-expanded={expanded}>
+            <p className="truncate text-xs font-medium">{world?.stage || '阶段待定'}</p>
+            <p className="truncate text-[11px] text-muted-foreground">{world?.goal || '目标待定'}</p>
+          </button>
+        ) : null}
       </div>
       {expanded && world ? (
         <div className="flex flex-col gap-3 border-t px-4 py-3 text-sm">

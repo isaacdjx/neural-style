@@ -1,16 +1,22 @@
 import { useState } from 'react'
 
-import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { AreaField, TextField } from '@/components/TextField'
 import { useBooks, useWorlds } from '@/hooks/useWorldData'
 import { db, type Book } from '@/lib/db'
 import { createId } from '@/lib/ids'
 import { useWorkspace } from '@/stores/workspace'
 
-export function BookShelf() {
-  const books = useBooks()
-  const worlds = useWorlds()
+import { BookCover } from './BookCover'
+
+function CreateBookDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const openBook = useWorkspace((state) => state.openBook)
   const [name, setName] = useState('')
   const [premise, setPremise] = useState('')
@@ -32,64 +38,94 @@ export function BookShelf() {
     setName('')
     setPremise('')
     setError(null)
+    onOpenChange(false)
     openBook(book.id)
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6" aria-labelledby="book-shelf-title">
-      <div>
-        <h1 id="book-shelf-title" className="text-lg font-semibold">
-          书籍
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          一本书是一套大世界的元设定。先写下这本书，再在书里建立小世界。进入某个小世界之后，才能编辑那里的剧情、地图和设定。
-        </p>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setError(null)
+        onOpenChange(next)
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>新建书籍</DialogTitle>
+        <DialogDescription className="sr-only">填写书名和大世界元设定</DialogDescription>
+        <form
+          className="mt-4 flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void createBook()
+          }}
+        >
+          <TextField label="书名" value={name} autoFocus onChange={(event) => setName(event.target.value)} />
+          <AreaField
+            label="大世界元设定"
+            rows={4}
+            value={premise}
+            placeholder="时代、力量、禁忌，以及所有小世界都要遵守的事实"
+            onChange={(event) => setPremise(event.target.value)}
+          />
+          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <DialogClose asChild>
+              <Button variant="outline">取消</Button>
+            </DialogClose>
+            <Button type="submit">创建</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function BookShelf() {
+  const books = useBooks()
+  const worlds = useWorlds()
+  const openBook = useWorkspace((state) => state.openBook)
+  const [creating, setCreating] = useState(false)
+
+  if (!books) return null
+
+  return (
+    <div className="relative min-h-full">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,oklch(0.8_0.13_78/0.18),transparent_68%)]" />
+      <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
+        <div className="flex items-end justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">书籍</h1>
+          <Button onClick={() => setCreating(true)}>新建书籍</Button>
+        </div>
+
+        {books.length === 0 ? (
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
+            <div className="h-40 w-28 rounded-r-lg rounded-l-md border border-dashed border-primary/40 bg-card/40" />
+            <p className="text-sm text-muted-foreground">还没有书籍</p>
+            <Button onClick={() => setCreating(true)}>新建第一本书</Button>
+          </div>
+        ) : (
+          <ul className="relative mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+            {books.map((book) => {
+              const count = (worlds ?? []).filter((world) => world.bookId === book.id).length
+              return (
+                <li key={book.id}>
+                  <button
+                    type="button"
+                    onClick={() => openBook(book.id)}
+                    className="block w-full rounded-lg transition hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`${book.name}，${count} 个小世界`}
+                  >
+                    <BookCover book={book} count={worlds ? count : undefined} size="shelf" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+        <CreateBookDialog open={creating} onOpenChange={setCreating} />
       </div>
-
-      {books && books.length === 0 ? (
-        <EmptyState title="还没有书籍" hint="先写下大世界的元设定，再在这本书里建立小世界。" />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {(books ?? []).map((book) => {
-            const count = (worlds ?? []).filter((world) => world.bookId === book.id).length
-            return (
-              <li key={book.id}>
-                <button
-                  type="button"
-                  onClick={() => openBook(book.id)}
-                  className="flex w-full flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-left hover:bg-accent"
-                >
-                  <span className="text-sm font-medium">{book.name}</span>
-                  <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                    {book.premise || '还没有写下大世界元设定'}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{count} 个小世界</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-
-      <form
-        className="flex flex-col gap-2 rounded-lg border bg-card p-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void createBook()
-        }}
-      >
-        <p className="text-sm font-medium">新建书籍</p>
-        <TextField label="书名" value={name} onChange={(event) => setName(event.target.value)} />
-        <AreaField
-          label="大世界元设定"
-          rows={5}
-          value={premise}
-          placeholder="时代、力量、禁忌，以及所有小世界都要遵守的事实"
-          onChange={(event) => setPremise(event.target.value)}
-        />
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
-        <Button type="submit">创建书籍</Button>
-      </form>
-    </section>
+    </div>
   )
 }

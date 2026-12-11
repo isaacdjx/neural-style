@@ -52,24 +52,24 @@
 }
 
 .dark {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.92 0.004 286.32);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
+  --background: oklch(0.17 0.012 65);
+  --foreground: oklch(0.96 0.012 85);
+  --card: oklch(0.22 0.016 62);
+  --card-foreground: oklch(0.96 0.012 85);
+  --popover: oklch(0.24 0.018 62);
+  --popover-foreground: oklch(0.96 0.012 85);
+  --primary: oklch(0.8 0.13 78);
+  --primary-foreground: oklch(0.22 0.04 60);
+  --secondary: oklch(0.28 0.016 62);
+  --secondary-foreground: oklch(0.96 0.012 85);
+  --muted: oklch(0.28 0.014 62);
+  --muted-foreground: oklch(0.75 0.02 80);
+  --accent: oklch(0.32 0.02 68);
+  --accent-foreground: oklch(0.97 0.012 85);
+  --destructive: oklch(0.68 0.18 25);
+  --border: oklch(0.84 0.03 80 / 14%);
+  --input: oklch(0.84 0.03 80 / 18%);
+  --ring: oklch(0.8 0.13 78);
   color-scheme: dark;
 }
 
@@ -83,6 +83,11 @@
     font-family:
       "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei",
       ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .font-book {
+    font-family:
+      "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "PMingLiU", "SimSun", serif;
   }
 
   #root {
