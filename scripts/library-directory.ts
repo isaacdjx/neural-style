@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 
 import { browserDb, db } from '../src/lib/db'
 import { createMemoryDirectory } from '../src/lib/libraryDirectory'
-import { ensureLibrary, stateForWorld } from '../src/lib/library'
+import { deleteAllBooks, deleteBook, ensureLibrary, stateForWorld } from '../src/lib/library'
 import { bookFilePath, readLibrary, worldImagePath, writeBookFile, writeCharacterFile, writeLibrary, writeWorldFile } from '../src/lib/libraryFiles'
 import { formatWorldState } from '../src/protocol/context'
 import { applyArchive, exportArchive, readArchive } from '../src/protocol/archive'
@@ -355,6 +355,122 @@ async function main() {
     throw new Error(`export showed the wrong world state:\n${prompt}`)
   }
   await ensureLibrary()
+
+  const shelf = createMemoryDirectory('书架')
+  const thumb = new Blob([Uint8Array.from([3, 3, 3])], { type: 'image/webp' })
+  await writeLibrary(shelf, {
+    books: [
+      { id: 'book_keep', name: '留下的书', premise: '还在', updatedAt: 1 },
+      { id: 'book_drop', name: '删掉的书', premise: '要删', updatedAt: 2 },
+    ],
+    worlds: [
+      {
+        id: 'world_keep',
+        bookId: 'book_keep',
+        name: '留下',
+        summary: '',
+        stage: '',
+        goal: '',
+        rules: [],
+        globalStats: {},
+        imagePrompt: '',
+        updatedAt: 1,
+      },
+      {
+        id: 'world_drop',
+        bookId: 'book_drop',
+        name: '删掉',
+        summary: '',
+        stage: '',
+        goal: '',
+        rules: [],
+        globalStats: {},
+        imagePrompt: '',
+        background: thumb,
+        updatedAt: 2,
+      },
+    ],
+    characters: [
+      {
+        id: 'char_keep',
+        bookId: 'book_keep',
+        worldId: 'world_keep',
+        enteredWorldIds: ['world_keep'],
+        name: '留',
+        bio: '',
+        panel: {},
+        items: [],
+        skills: [],
+        imagePrompt: '',
+        updatedAt: 1,
+      },
+      {
+        id: 'char_drop',
+        bookId: 'book_drop',
+        worldId: 'world_drop',
+        enteredWorldIds: ['world_drop'],
+        name: '删',
+        bio: '',
+        panel: {},
+        items: [],
+        skills: [],
+        imagePrompt: '',
+        portrait: thumb,
+        updatedAt: 2,
+      },
+    ],
+    places: [
+      {
+        id: 'place_drop',
+        worldId: 'world_drop',
+        name: '地点',
+        description: '',
+        clues: [],
+        imagePrompt: '',
+        image: thumb,
+        updatedAt: 2,
+      },
+    ],
+    storyNodes: [
+      {
+        id: 'node_drop',
+        worldId: 'world_drop',
+        sortOrder: 1,
+        chapterTitle: '',
+        stage: '',
+        locationId: null,
+        presentCharacterIds: [],
+        content: '删掉的正文',
+        changeSummary: [],
+        nextChoices: [],
+        createdAt: 2,
+      },
+    ],
+  })
+  await attachLibraryDirectory(shelf)
+  await deleteBook('book_drop')
+  const left = await shelf.listFiles()
+  if (left.some((path) => path.includes('book_drop'))) throw new Error(`deleted book files remained: ${left.join(', ')}`)
+  if (!left.some((path) => path.includes('book_keep'))) throw new Error('the other book was removed')
+  if (
+    (await db.books.get('book_drop')) ||
+    (await db.worlds.get('world_drop')) ||
+    (await db.characters.get('char_drop')) ||
+    (await db.places.get('place_drop')) ||
+    (await db.storyNodes.get('node_drop'))
+  ) {
+    throw new Error('deleted book left rows behind')
+  }
+  if (!(await db.books.get('book_keep')) || !(await db.worlds.get('world_keep'))) {
+    throw new Error('deleting one book removed the other')
+  }
+  await deleteAllBooks()
+  const emptied = await shelf.listFiles()
+  if (emptied.some((path) => path.startsWith('books/'))) throw new Error(`shelf files remained: ${emptied.join(', ')}`)
+  if ((await db.books.count()) !== 0 || (await db.worlds.count()) !== 0 || (await db.characters.count()) !== 0) {
+    throw new Error('clearing the shelf left rows behind')
+  }
+  switchToBrowserLibrary()
 
   console.log('library-directory-ok')
 }

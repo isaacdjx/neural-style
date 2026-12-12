@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { CharacterEditor } from '@/components/CharacterEditor'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import {
   statsFromDraft,
   type WorldDraft,
 } from '@/modules/worlds/worldDraft'
+import { SettingExchange } from '@/modules/protocol/SettingExchange'
 import { useWorkspace } from '@/stores/workspace'
 
 import { BookCover } from './BookCover'
@@ -27,6 +28,10 @@ const RULE_ORDER = ['open', 'triggered', 'solved'] as const
 function BookRules({ book }: { book: Book }) {
   const [rules, setRules] = useState<WorldRule[]>(() => book.rules ?? [])
   const writes = useRef(Promise.resolve())
+  const incoming = JSON.stringify(book.rules ?? [])
+  useEffect(() => {
+    setRules(book.rules ?? [])
+  }, [incoming, book.rules])
 
   function commit(recipe: (current: WorldRule[]) => WorldRule[]) {
     setRules((current) => {
@@ -486,6 +491,9 @@ export function BookDetail() {
             <Button className="mt-4" size="sm" variant="outline" onClick={() => setEditingBook(true)}>
               编辑元设定
             </Button>
+            <div className="mt-4">
+              <SettingExchange scope="book" />
+            </div>
           </div>
         </div>
         <BookRules key={book.id} book={book} />

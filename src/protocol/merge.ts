@@ -37,10 +37,10 @@ export function mergeItems(current: string[], add: string[] | undefined): string
   return next
 }
 
-export function resolveWorldId(data: InstanceForgeV1, currentWorldId: string | null): string {
+export function resolveWorldId(data: InstanceForgeV1, currentWorldId: string | null): string | null {
   if (currentWorldId) return currentWorldId
   if (data.world_update?.id) return data.world_update.id
-  throw new Error('没有可写入的副本。请先创建副本，或在 JSON 里提供 world_update.id。')
+  return null
 }
 
 /** 先认 id，再认曾经合并过的外部 id，最后认同一本书里的同名人物。 */
@@ -78,15 +78,20 @@ function appendRules(current: WorldRule[], additions: string[] | undefined): Wor
  * 按 id 增量合并。未出现的字段、技能和图片 Blob 保持原样。
  * 调用方负责在确认后才调用。
  */
-export async function applyProtocol(data: InstanceForgeV1, currentWorldId: string | null): Promise<string> {
+export async function applyProtocol(
+  data: InstanceForgeV1,
+  currentWorldId: string | null,
+  currentBookId: string | null = null,
+): Promise<string> {
   const worldId = resolveWorldId(data, currentWorldId)
   const now = Date.now()
 
   await db.transaction('rw', db.books, db.worlds, db.places, db.characters, db.storyNodes, async () => {
     const update = data.world_update
-    const existing = await db.worlds.get(worldId)
-    const bookId = await ensureBookId(currentWorldId, existing?.bookId)
-    if (!existing) {
+    const existing = worldId ? await db.worlds.get(worldId) : undefined
+    const bookId = worldId ? await ensureBookId(currentWorldId, existing?.bookId) : currentBookId
+    if (!bookId) throw new Error('没有可写入的书籍。请先打开一本书。')
+    if (worldId && !existing) {
       const created: World = {
         id: worldId,
         bookId,
@@ -100,7 +105,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         updatedAt: now,
       }
       await db.worlds.put(created)
-    } else if (update || !existing.bookId) {
+    } else if (existing && (update || !existing.bookId)) {
       const next: World = {
         ...existing,
         bookId,
@@ -118,6 +123,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
       await db.worlds.put(next)
     }
 
+    if (worldId) {
     for (const map of data.maps_upsert ?? []) {
       const prev = await db.places.get(map.id)
       if (!prev) {
@@ -142,23 +148,23 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         await db.places.put(next)
       }
     }
+    }
 
-    if (data.book_rules_add && data.book_rules_add.length > 0) {
-      const book = await db.books.get(bookId)
-      if (book) {
-        await db.books.put({
-          ...book,
-          rules: appendRules(book.rules ?? [], data.book_rules_add),
-          updatedAt: now,
-        })
+    const book = await db.books.get(bookId)
+    if (book) {
+      const premise = typeof data.book_premise === 'string' ? data.book_premise : book.premise
+      const rules = appendRules(book.rules ?? [], data.book_rules_add)
+      const rulesChanged = rules.length !== (book.rules ?? []).length
+      if (premise !== book.premise || rulesChanged) {
+        await db.books.put({ ...book, premise, rules, updatedAt: now })
       }
     }
 
-    const worldRecord = await db.worlds.get(worldId)
+    const worldRecord = worldId ? await db.worlds.get(worldId) : undefined
     const characterBookId = worldRecord?.bookId ?? bookId
     const idMap = new Map<string, string>()
     for (const character of data.characters_upsert ?? []) {
-      const prev = await matchCharacter(character.id, character.name, characterBookId, worldId)
+      const prev = await matchCharacter(character.id, character.name, characterBookId, worldId ?? '')
       if (!prev && !character.name?.trim()) continue
       const targetId = prev?.id ?? character.id
       if (targetId !== character.id) idMap.set(character.id, targetId)
@@ -170,20 +176,20 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         const created: Character = {
           id: targetId,
           bookId: characterBookId,
-          worldId,
-          enteredWorldIds: [worldId],
+          worldId: worldId ?? '',
+          enteredWorldIds: worldId ? [worldId] : [],
           name: character.name ?? '未命名人物',
           bio: character.bio ?? '',
           panel,
           items,
           skills: [],
-          worldStates: { [worldId]: { panel, items, skills: [] } },
+          worldStates: worldId ? { [worldId]: { panel, items, skills: [] } } : undefined,
           imagePrompt: character.image_prompt ?? '',
           externalIds: [...aliases],
           updatedAt: now,
         }
         await db.characters.put(created)
-      } else {
+      } else if (worldId) {
         const entered = new Set(
           Array.isArray(prev.enteredWorldIds) ? prev.enteredWorldIds : prev.worldId ? [prev.worldId] : [],
         )
@@ -207,11 +213,24 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           updatedAt: now,
         }
         await db.characters.put(next)
+      } else {
+        const next: Character = {
+          ...prev,
+          bookId: prev.bookId || characterBookId,
+          name: character.name ?? prev.name,
+          bio: character.bio ?? prev.bio,
+          panel: mergePanel(prev.panel, character.panel_patch),
+          items: mergeItems(prev.items, character.items_add),
+          imagePrompt: character.image_prompt ?? prev.imagePrompt,
+          externalIds: [...aliases],
+          updatedAt: now,
+        }
+        await db.characters.put(next)
       }
     }
 
     const story = data.story_append
-    if (story) {
+    if (worldId && story) {
       const prev = await db.storyNodes.get(story.id)
       if (!prev) {
         const existingNodes = await db.storyNodes.where('worldId').equals(worldId).toArray()
@@ -246,5 +265,5 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
     }
   })
 
-  return worldId
+  return worldId ?? ''
 }

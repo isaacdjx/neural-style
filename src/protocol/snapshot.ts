@@ -1,4 +1,4 @@
-import { db, type Character, type Place, type StoryNode, type World } from '@/lib/db'
+import { db, type Book, type Character, type Place, type StoryNode, type World } from '@/lib/db'
 import { createId } from '@/lib/ids'
 import { charactersInWorld, ensureLibrary } from '@/lib/library'
 
@@ -10,6 +10,11 @@ interface SnapshotPayload {
   places: Place[]
   characters: Character[]
   storyNodes: StoryNode[]
+  book?: Book | null
+}
+
+export function bookSnapshotId(bookId: string): string {
+  return `book:${bookId}`
 }
 
 function isPayload(value: unknown): value is SnapshotPayload {
@@ -32,12 +37,25 @@ export async function captureSnapshot(worldId: string, label: string): Promise<v
   const places = world ? await db.places.where('worldId').equals(worldId).toArray() : []
   const characters = world ? await charactersInWorld(worldId) : []
   const storyNodes = world ? await db.storyNodes.where('worldId').equals(worldId).sortBy('sortOrder') : []
+  const book = world?.bookId ? ((await db.books.get(world.bookId)) ?? null) : null
   await db.snapshots.add({
     id: createId('snap'),
     worldId,
     label,
     createdAt: Date.now(),
-    payload: { world, places, characters, storyNodes },
+    payload: { world, places, characters, storyNodes, book },
+  })
+}
+
+export async function captureBookSnapshot(bookId: string, label: string): Promise<void> {
+  const book = (await db.books.get(bookId)) ?? null
+  const characters = await db.characters.where('bookId').equals(bookId).toArray()
+  await db.snapshots.add({
+    id: createId('snap'),
+    worldId: bookSnapshotId(bookId),
+    label,
+    createdAt: Date.now(),
+    payload: { world: null, places: [], characters, storyNodes: [], book },
   })
 }
 
@@ -61,7 +79,20 @@ export async function undoLatest(worldId: string): Promise<void> {
   if (!isPayload(latest.payload)) throw new Error('快照已损坏，没有恢复数据')
   const payload = latest.payload
 
+  if (payload.book) await db.books.put(payload.book)
   await db.transaction('rw', db.worlds, db.places, db.characters, db.storyNodes, db.snapshots, async () => {
+    if (worldId.startsWith('book:')) {
+      const bookId = worldId.slice('book:'.length)
+      const current = await db.characters.where('bookId').equals(bookId).toArray()
+      const kept = new Set(payload.characters.map((character) => character.id))
+      for (const character of current) {
+        if (kept.has(character.id)) continue
+        if ((character.enteredWorldIds ?? []).length === 0) await db.characters.delete(character.id)
+      }
+      for (const character of payload.characters) await db.characters.put(normalizeCharacter(character))
+      await db.snapshots.delete(latest.id)
+      return
+    }
     if (payload.world) await db.worlds.put(payload.world)
     else await db.worlds.delete(worldId)
 
@@ -98,13 +129,21 @@ export async function undoLatest(worldId: string): Promise<void> {
 }
 
 /** 先写快照。快照失败时不会写入新数据。 */
-export async function commitImport(data: InstanceForgeV1, currentWorldId: string | null): Promise<string> {
+export async function commitImport(
+  data: InstanceForgeV1,
+  currentWorldId: string | null,
+  currentBookId: string | null = null,
+): Promise<string | null> {
   const worldId = resolveWorldId(data, currentWorldId)
-  await captureSnapshot(worldId, '导入前')
+  const snapshotId = worldId ?? (currentBookId ? bookSnapshotId(currentBookId) : null)
+  if (!snapshotId) throw new Error('没有可写入的书籍。请先打开一本书。')
+  if (worldId) await captureSnapshot(worldId, '导入前')
+  else if (currentBookId) await captureBookSnapshot(currentBookId, '导入前')
   try {
-    return await applyProtocol(data, currentWorldId)
+    await applyProtocol(data, currentWorldId, currentBookId)
+    return worldId
   } catch (error) {
-    const snaps = await db.snapshots.where('worldId').equals(worldId).sortBy('createdAt')
+    const snaps = await db.snapshots.where('worldId').equals(snapshotId).sortBy('createdAt')
     const latest = snaps.at(-1)
     if (latest?.label === '导入前') await db.snapshots.delete(latest.id)
     throw error

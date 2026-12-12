@@ -164,6 +164,49 @@ export async function enterCharacters(characterIds: string[], worldId: string): 
   })
 }
 
+/** 删掉一本书，以及它的小世界、人物、地点、剧情和这些世界的导入快照。 */
+export async function deleteBook(bookId: string): Promise<void> {
+  const worlds = await db.worlds.where('bookId').equals(bookId).toArray()
+  const worldIds = new Set(worlds.map((world) => world.id))
+  const [places, nodes, characters, snapshots] = await Promise.all([
+    db.places.toArray(),
+    db.storyNodes.toArray(),
+    db.characters.toArray(),
+    db.snapshots.toArray(),
+  ])
+  const placeIds = places.filter((place) => worldIds.has(place.worldId)).map((place) => place.id)
+  const nodeIds = nodes.filter((node) => worldIds.has(node.worldId)).map((node) => node.id)
+  const characterIds = characters
+    .filter(
+      (character) =>
+        character.bookId === bookId ||
+        worldIds.has(character.worldId) ||
+        (character.enteredWorldIds ?? []).some((id) => worldIds.has(id)),
+    )
+    .map((character) => character.id)
+  const snapshotIds = snapshots
+    .filter((snapshot) => worldIds.has(snapshot.worldId) || snapshot.worldId === `book:${bookId}`)
+    .map((snapshot) => snapshot.id)
+
+  await db.transaction('rw', db.books, db.worlds, db.places, db.characters, db.storyNodes, async () => {
+    if (placeIds.length > 0) await db.places.bulkDelete(placeIds)
+    if (nodeIds.length > 0) await db.storyNodes.bulkDelete(nodeIds)
+    if (characterIds.length > 0) await db.characters.bulkDelete(characterIds)
+    if (worldIds.size > 0) await db.worlds.bulkDelete([...worldIds])
+    await db.books.delete(bookId)
+  })
+  if (snapshotIds.length > 0) await db.snapshots.bulkDelete(snapshotIds)
+
+  const { removeBookDirectory } = await import('@/lib/libraryFolder')
+  await removeBookDirectory(bookId)
+}
+
+/** 清空书架：每本书及其下属数据都删掉。 */
+export async function deleteAllBooks(): Promise<void> {
+  const books = await db.books.toArray()
+  for (const book of books) await deleteBook(book.id)
+}
+
 export async function removeCharacterFromWorld(characterId: string, worldId: string): Promise<void> {
   const character = await db.characters.get(characterId)
   if (!character) return
