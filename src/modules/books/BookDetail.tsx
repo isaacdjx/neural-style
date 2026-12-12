@@ -94,7 +94,7 @@ function WorldDraftDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(36rem,calc(100%-2rem))]">
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="sr-only">填写小世界的名称、简介、阶段、目标和规则</DialogDescription>
+        <DialogDescription className="sr-only">填写小世界的名称、完整元设定、阶段、目标和规则</DialogDescription>
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {

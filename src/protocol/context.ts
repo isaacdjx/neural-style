@@ -36,25 +36,24 @@ export function formatWorldState(input: {
 
   if (!world) {
     blocks.push('（尚未选择副本）')
-  } else if (input.includeRules) {
-    const rules = world.rules.map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
-    const stats = Object.entries(world.globalStats)
-      .map(([key, value]) => `- ${key}：${value}`)
-      .join('\n')
-    blocks.push(
-      [
-        `副本：${world.name}（id：${world.id}）`,
+  } else {
+    const setting = (world.summary ?? '').trim()
+    const lines = [`副本：${world.name}（id：${world.id}）`, setting ? `小世界元设定：\n${setting}` : '']
+    if (input.includeRules) {
+      const rules = world.rules.map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
+      const stats = Object.entries(world.globalStats)
+        .map(([key, value]) => `- ${key}：${value}`)
+        .join('\n')
+      lines.push(
         world.stage ? `阶段：${world.stage}` : '',
         world.goal ? `目标：${world.goal}` : '',
-        world.summary ? `简介：${world.summary}` : '',
         rules ? `规则：\n${rules}` : '规则：无',
         stats ? `全局状态：\n${stats}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    )
-  } else {
-    blocks.push(`副本：${world.name}（id：${world.id}，未包含规则）`)
+      )
+    } else {
+      lines.push('（未包含规则与全局状态）')
+    }
+    blocks.push(lines.filter(Boolean).join('\n'))
   }
 
   if (input.characters.length === 0) {

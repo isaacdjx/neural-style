@@ -24,11 +24,12 @@ export interface Book {
   updatedAt: number
 }
 
-/** 小世界。名称、简介、阶段、目标和规则是它的元设定。 */
+/** 小世界。summary 是完整元设定，可以很长；旧的简介也存在这里。阶段、目标、规则和全局状态另外保存。 */
 export interface World {
   id: string
   bookId: string
   name: string
+  /** 完整元设定。以前的短简介留在这个字段。 */
   summary: string
   stage: string
   goal: string

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { browserDb, db } from '../src/lib/db'
 import { createMemoryDirectory } from '../src/lib/libraryDirectory'
 import { bookFilePath, readLibrary, worldImagePath, writeLibrary, writeWorldFile } from '../src/lib/libraryFiles'
+import { formatWorldState } from '../src/protocol/context'
 import { applyArchive, exportArchive, readArchive } from '../src/protocol/archive'
 import { applyProtocol } from '../src/protocol/merge'
 import { attachLibraryDirectory, flushFolderWrites, switchToBrowserLibrary } from '../src/lib/libraryFolder'
@@ -136,6 +137,35 @@ async function main() {
   if (!(await oldDirectory.readBytes(worldImagePath('book_old', 'world_old')))) {
     throw new Error('background file is missing')
   }
+  const longSetting = ['第一纪：学院初立。', '', '家族', '沈氏世代守灯。', '', '剧情转折', '玉牌碎在藏书阁门前。'].join('\n')
+  await writeWorldFile(oldDirectory, { ...stored, summary: longSetting })
+  const withSetting = await readLibrary(oldDirectory)
+  const settingWorld = withSetting.worlds.find((world) => world.id === 'world_old')
+  const settingBytes = new Uint8Array(await (settingWorld?.background?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0))))
+  if (settingWorld?.summary !== longSetting || settingBytes[0] !== 9) {
+    throw new Error('long world setting was not stored beside the background')
+  }
+  const exported = formatWorldState({
+    includeRules: false,
+    world: settingWorld,
+    characters: [],
+    places: [],
+    recentNodes: [],
+  })
+  if (!exported.includes('小世界元设定：') || !exported.includes('玉牌碎在藏书阁门前。') || !exported.includes('未包含规则')) {
+    throw new Error(`export dropped the long setting:\n${exported}`)
+  }
+  const oldSummaryWorld = { ...settingWorld, summary: '旧简介还在' }
+  const oldExport = formatWorldState({
+    includeRules: true,
+    world: oldSummaryWorld,
+    characters: [],
+    places: [],
+    recentNodes: [],
+  })
+  if (!oldExport.includes('小世界元设定：\n旧简介还在') || !oldExport.includes('规则：无')) {
+    throw new Error(`old summary was not exported:\n${oldExport}`)
+  }
 
   await db.books.put({ id: 'book_bg', name: '背景书', premise: '', updatedAt: 1 })
   await db.worlds.put({
@@ -160,8 +190,10 @@ async function main() {
   }
   if (await db.worlds.get('world_other')) throw new Error('protocol created another world for the background prompt')
 
+  const packagedSetting = '第一纪：学院初立。\n\n器物\n铜镜悬在走廊尽头。'
   await db.worlds.put({
     ...(await db.worlds.get('world_bg'))!,
+    summary: packagedSetting,
     background: new Blob([Uint8Array.from([4, 5, 6])], { type: 'image/webp' }),
   })
   const zip = await exportArchive()
@@ -171,18 +203,19 @@ async function main() {
     await (archived?.backgroundFile ? plan.images.get(archived.backgroundFile)?.arrayBuffer() : Promise.resolve(new ArrayBuffer(0))) ??
       new ArrayBuffer(0),
   )
-  if (archived?.backgroundFile !== 'images/world-world_bg.webp' || archivedBytes[0] !== 4) {
-    throw new Error('project package did not keep the world background')
+  if (archived?.backgroundFile !== 'images/world-world_bg.webp' || archivedBytes[0] !== 4 || archived.summary !== packagedSetting) {
+    throw new Error('project package did not keep the world background and setting')
   }
   const cleared = { ...(await db.worlds.get('world_bg'))! }
   delete cleared.background
   cleared.imagePrompt = ''
+  cleared.summary = ''
   await db.worlds.put(cleared)
   await applyArchive(plan)
   const restored = await db.worlds.get('world_bg')
   const restoredBytes = new Uint8Array(await (restored?.background?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0))))
-  if (restored?.imagePrompt !== 'from protocol' || restoredBytes[0] !== 4) {
-    throw new Error('project package did not restore the world background')
+  if (restored?.imagePrompt !== 'from protocol' || restored.summary !== packagedSetting || restoredBytes[0] !== 4) {
+    throw new Error('project package did not restore the world background and setting')
   }
 
   console.log('library-directory-ok')

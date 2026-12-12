@@ -24,7 +24,7 @@ export function draftFromWorld(world: World): WorldDraft {
   const stats = Object.entries(world.globalStats).map(([key, value]) => ({ key, value: String(value) }))
   return {
     name: world.name,
-    summary: world.summary,
+    summary: world.summary ?? '',
     stage: world.stage,
     goal: world.goal,
     rulesText: world.rules.map((rule) => rule.text).join('\n'),

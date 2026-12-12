@@ -44,7 +44,7 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
     pushField(entries, '副本名称', world?.name, update.name)
     pushField(entries, '阶段', world?.stage, update.stage)
     pushField(entries, '目标', world?.goal, update.goal)
-    pushField(entries, '简介', world?.summary, update.summary)
+    pushField(entries, '元设定', world?.summary, update.summary)
     const knownRules = new Set(world?.rules.map((rule) => rule.text) ?? [])
     for (const rule of update.rules_add ?? []) {
       if (!knownRules.has(rule)) entries.push({ kind: 'add', label: '规则', after: clip(rule) })

@@ -64,7 +64,7 @@ function SettingsForm({ world }: { world: World }) {
       <div>
         <h2 className="text-sm font-semibold">小世界元设定</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          背景图在外部生成后上传。规则有没有触发，展开顶栏后点状态即可切换。
+          元设定可以写成完整的世界圣经。背景图在外部生成后上传。规则有没有触发，展开顶栏后点状态即可切换。
         </p>
       </div>
       {backgroundUrl ? (

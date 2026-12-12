@@ -58,7 +58,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
   "id": "world_example",
   "bookId": "book_example",
   "name": "示例小世界",
-  "summary": "一段简介",
+  "summary": "第一纪：学院初立。\n\n家族\n沈氏世代守灯。",
   "stage": "第一日",
   "goal": "找到出口",
   "rules": [{ "id": "rule_example", "text": "一条规则", "status": "open" }],
@@ -69,7 +69,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
 }
 ```
 
-`status` 是 `open`、`triggered` 或 `solved`。`imagePrompt` 是背景的生图提示词，`backgroundFile` 指向同级 `media/` 里用户上传的 WebP。这两个字段可以不写。版本仍是 1，没有背景图的旧目录照常打开。应用不会自己生成这张图。
+`summary` 是这个小世界的完整元设定，可以分成许多段，不另开字段。以前写在简介里的文字还在 `summary`。`status` 是 `open`、`triggered` 或 `solved`。`imagePrompt` 是背景的生图提示词，`backgroundFile` 指向同级 `media/` 里用户上传的 WebP。这两个图片字段可以不写。版本仍是 1，没有背景图、只有短简介的旧目录照常打开。应用不会自己生成这张图。
 
 项目包 zip 里，同一张图是 `images/world-<小世界 id>.webp`。`instanceforge.json` 只写 `backgroundFile`，不把图片嵌进 JSON。没有这张图的旧项目包仍可导入。
 

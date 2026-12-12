@@ -20,9 +20,10 @@ export function WorldMetaFields({
         onChange={(event) => onChange({ ...draft, name: event.target.value })}
       />
       <AreaField
-        label="简介"
-        rows={2}
+        label="元设定"
+        rows={16}
         value={draft.summary}
+        placeholder="按年代或章节写完整设定：机构、家族、器物、人物和剧情转折。可以很长。原来的简介会留在这里。"
         onChange={(event) => onChange({ ...draft, summary: event.target.value })}
       />
       <TextField
