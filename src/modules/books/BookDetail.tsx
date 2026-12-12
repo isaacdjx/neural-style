@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 
 import { CharacterEditor } from '@/components/CharacterEditor'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,42 @@ import { BookCover } from './BookCover'
 
 const RULE_STATUS = { open: '未触发', triggered: '已触发', solved: '已破解' } as const
 const RULE_ORDER = ['open', 'triggered', 'solved'] as const
+
+function fitRuleText(area: HTMLTextAreaElement) {
+  area.style.height = 'auto'
+  area.style.height = `${area.scrollHeight}px`
+}
+
+function RuleText({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (areaRef.current) fitRuleText(areaRef.current)
+  }, [value])
+
+  return (
+    <textarea
+      ref={areaRef}
+      aria-label={label}
+      value={value}
+      rows={1}
+      placeholder="一条规则"
+      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
+        fitRuleText(event.target)
+        onChange(event.target.value)
+      }}
+      className="w-full resize-none overflow-hidden bg-transparent p-0 text-sm leading-7 text-foreground placeholder:text-muted-foreground focus:outline-none"
+    />
+  )
+}
 
 function BookRules({ book }: { book: Book }) {
   const [rules, setRules] = useState<WorldRule[]>(() => book.rules ?? [])
@@ -79,49 +115,43 @@ function BookRules({ book }: { book: Book }) {
       ) : (
         <ul className="flex flex-col gap-2">
           {rules.map((rule, index) => (
-            <li key={rule.id} className="flex flex-col gap-1 rounded-lg border bg-background/40 p-2">
-              <input
-                aria-label={`规则 ${index + 1}`}
+            <li key={rule.id} className="border-l-2 border-primary/40 py-1 pl-3">
+              <RuleText
+                label={`规则 ${index + 1}`}
                 value={rule.text}
-                onChange={(event) => {
-                  const text = event.target.value
+                onChange={(text) =>
                   commit((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item)))
-                }}
-                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                placeholder="一条规则"
+                }
               />
-              <div className="flex flex-wrap gap-1">
-                <Button
+              <div className="mt-1 flex items-center justify-end gap-3 text-[11px] text-muted-foreground">
+                <button
                   type="button"
-                  size="sm"
-                  variant="ghost"
+                  className="hover:text-foreground"
                   onClick={() => {
                     const status = RULE_ORDER[(RULE_ORDER.indexOf(rule.status) + 1) % RULE_ORDER.length] ?? 'open'
                     commit((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, status } : item)))
                   }}
                 >
                   {RULE_STATUS[rule.status]}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)}>
+                </button>
+                <button type="button" className="hover:text-foreground disabled:opacity-30" disabled={index === 0} onClick={() => move(index, -1)}>
                   上移
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  size="sm"
-                  variant="ghost"
+                  className="hover:text-foreground disabled:opacity-30"
                   disabled={index === rules.length - 1}
                   onClick={() => move(index, 1)}
                 >
                   下移
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  size="sm"
-                  variant="ghost"
+                  className="hover:text-foreground"
                   onClick={() => commit((current) => current.filter((item) => item.id !== rule.id))}
                 >
                   删除
-                </Button>
+                </button>
               </div>
             </li>
           ))}

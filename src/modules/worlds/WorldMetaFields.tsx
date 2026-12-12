@@ -38,7 +38,7 @@ export function WorldMetaFields({
       />
       <AreaField
         label="规则（一行一条）"
-        rows={3}
+        rows={Math.max(6, draft.rulesText.split('\n').length)}
         value={draft.rulesText}
         onChange={(event) => onChange({ ...draft, rulesText: event.target.value })}
       />
