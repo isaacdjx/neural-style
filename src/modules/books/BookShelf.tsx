@@ -6,6 +6,7 @@ import { AreaField, TextField } from '@/components/TextField'
 import { useBooks, useWorlds } from '@/hooks/useWorldData'
 import { db, type Book } from '@/lib/db'
 import { createId } from '@/lib/ids'
+import { deleteAllBooks, deleteBook } from '@/lib/library'
 import { useWorkspace } from '@/stores/workspace'
 
 import { BookCover } from './BookCover'
@@ -81,11 +82,67 @@ function CreateBookDialog({
   )
 }
 
+function ConfirmDeleteDialog({
+  title,
+  description,
+  confirmLabel,
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  title: string
+  description: string
+  confirmLabel: string
+  pending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog
+      open={pending}
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={onCancel}>
+            取消
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function BookShelf() {
   const books = useBooks()
   const worlds = useWorlds()
   const openBook = useWorkspace((state) => state.openBook)
+  const showBooks = useWorkspace((state) => state.showBooks)
+  const currentBookId = useWorkspace((state) => state.currentBookId)
   const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<Book | null>(null)
+  const [clearing, setClearing] = useState(false)
+
+  async function confirmDelete() {
+    if (!deleting) return
+    const id = deleting.id
+    setDeleting(null)
+    await deleteBook(id)
+    if (currentBookId === id) showBooks()
+  }
+
+  async function confirmClear() {
+    setClearing(false)
+    await deleteAllBooks()
+    showBooks()
+  }
 
   if (!books) return null
 
@@ -95,7 +152,14 @@ export function BookShelf() {
       <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
         <div className="flex items-end justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">书籍</h1>
-          <Button onClick={() => setCreating(true)}>新建书籍</Button>
+          <div className="flex gap-2">
+            {books.length > 0 ? (
+              <Button variant="outline" onClick={() => setClearing(true)}>
+                清空
+              </Button>
+            ) : null}
+            <Button onClick={() => setCreating(true)}>新建书籍</Button>
+          </div>
         </div>
 
         {books.length === 0 ? (
@@ -109,7 +173,7 @@ export function BookShelf() {
             {books.map((book) => {
               const count = (worlds ?? []).filter((world) => world.bookId === book.id).length
               return (
-                <li key={book.id}>
+                <li key={book.id} className="relative">
                   <button
                     type="button"
                     onClick={() => openBook(book.id)}
@@ -118,6 +182,14 @@ export function BookShelf() {
                   >
                     <BookCover book={book} count={worlds ? count : undefined} size="shelf" />
                   </button>
+                  <button
+                    type="button"
+                    className="absolute right-1.5 top-1.5 z-10 rounded-md bg-background/85 px-1.5 py-0.5 text-[11px] text-foreground shadow-sm"
+                    aria-label={`删除${book.name}`}
+                    onClick={() => setDeleting(book)}
+                  >
+                    删除
+                  </button>
                 </li>
               )
             })}
@@ -125,6 +197,22 @@ export function BookShelf() {
         )}
 
         <CreateBookDialog open={creating} onOpenChange={setCreating} />
+        <ConfirmDeleteDialog
+          title={deleting ? `删除「${deleting.name}」` : '删除书籍'}
+          description="会同时删掉这本书里的小世界、人物、地点、剧情和图片。确认后不能撤销。"
+          confirmLabel="删除"
+          pending={deleting !== null}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void confirmDelete()}
+        />
+        <ConfirmDeleteDialog
+          title="清空书架"
+          description="会删掉全部书籍，以及每本书里的小世界、人物、地点、剧情和图片。确认后不能撤销。"
+          confirmLabel="清空"
+          pending={clearing}
+          onCancel={() => setClearing(false)}
+          onConfirm={() => void confirmClear()}
+        />
       </div>
     </div>
   )

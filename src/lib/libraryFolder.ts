@@ -119,6 +119,17 @@ function enqueue(task: () => Promise<void>): Promise<void> {
   return run
 }
 
+/** 文件夹模式下，把这本书的目录整棵删掉，避免只删了索引、图片还留在磁盘上。 */
+export async function removeBookDirectory(bookId: string): Promise<void> {
+  if (!currentDirectory || getActiveDb() !== folderDb) return
+  await flushFolderWrites()
+  const prefix = `books/${encodeURIComponent(bookId)}`
+  await currentDirectory.remove(prefix)
+  for (const [key, path] of [...filePath.entries()]) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) filePath.delete(key)
+  }
+}
+
 export function flushFolderWrites(): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(() => {
