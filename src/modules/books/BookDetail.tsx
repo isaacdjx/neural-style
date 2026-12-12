@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { CharacterEditor } from '@/components/CharacterEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ReadingText } from '@/components/ReadingText'
 import { AreaField, TextField } from '@/components/TextField'
 import { useBookCharacters, useCurrentBook, useWorldsByBook } from '@/hooks/useWorldData'
 import { db, type Book, type Character, type World, type WorldRule } from '@/lib/db'
@@ -401,7 +402,6 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{character.name}</p>
-                    {character.bio ? <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{character.bio}</p> : null}
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <Button size="sm" variant="ghost" onClick={() => setEditingId(character.id)}>
@@ -410,6 +410,11 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
                     <EnterMenu character={character} worlds={worlds} />
                   </div>
                 </div>
+                {character.bio ? (
+                  <div className="mt-2 pl-12">
+                    <ReadingText text={character.bio} compact expandLabel="展开介绍" />
+                  </div>
+                ) : null}
                 {entered.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1 pl-12">
                     {entered.map((world) => (
@@ -515,9 +520,9 @@ export function BookDetail() {
           <div className="min-w-0 flex-1">
             <p className="text-[11px] tracking-[0.18em] text-primary">大世界</p>
             <h1 className="font-book mt-1 text-2xl leading-tight">{book.name}</h1>
-            <p className="mt-3 max-w-prose whitespace-pre-wrap text-sm leading-7 text-foreground/90">
-              {book.premise.trim() || '还没有大世界元设定。'}
-            </p>
+            <div className="mt-3">
+              <ReadingText text={book.premise} empty="还没有大世界元设定。" />
+            </div>
             <Button className="mt-4" size="sm" variant="outline" onClick={() => setEditingBook(true)}>
               编辑元设定
             </Button>
@@ -555,7 +560,9 @@ export function BookDetail() {
                           {world.stage || '阶段待定'} · {world.goal || '目标待定'}
                         </p>
                         {world.summary ? (
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{world.summary}</p>
+                          <div className="mt-2">
+                            <ReadingText text={world.summary} compact expandLabel="展开元设定" />
+                          </div>
                         ) : null}
                         <p className="mt-2 text-[11px] text-muted-foreground">{enteredCount} 位人物已进入</p>
                       </div>
