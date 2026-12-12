@@ -1,5 +1,51 @@
-import { db, MIGRATED_BOOK_NAME, type Book, type Character, type InstanceForgeDB } from '@/lib/db'
+import {
+  db,
+  MIGRATED_BOOK_NAME,
+  type Book,
+  type Character,
+  type CharacterWorldState,
+  type InstanceForgeDB,
+} from '@/lib/db'
 import { createId } from '@/lib/ids'
+
+function copyState(
+  panel: Record<string, string | number | boolean> | undefined,
+  items: string[] | undefined,
+  skills: string[] | undefined,
+): CharacterWorldState {
+  return {
+    panel: { ...(panel ?? {}) },
+    items: [...(items ?? [])],
+    skills: [...(skills ?? [])],
+  }
+}
+
+export function enteredWorldIdsOf(character: Character): string[] {
+  if (Array.isArray(character.enteredWorldIds)) return character.enteredWorldIds.filter(Boolean)
+  return character.worldId ? [character.worldId] : []
+}
+
+/** 当前小世界里的状态。还没单独存过时，用人物上的初始面板、物品和技能。 */
+export function stateForWorld(character: Character, worldId: string): CharacterWorldState {
+  const stored = character.worldStates?.[worldId]
+  if (stored) return copyState(stored.panel, stored.items, stored.skills)
+  return copyState(character.panel, character.items, character.skills)
+}
+
+/** 给已经进入的每个小世界补上一份自己的状态，不改初始面板，也不把已有状态清空。 */
+export function withEnteredStates(character: Character): Character {
+  const ids = enteredWorldIdsOf(character)
+  if (ids.length === 0) return character
+  const worldStates = { ...(character.worldStates ?? {}) }
+  let changed = false
+  for (const id of ids) {
+    if (worldStates[id]) continue
+    worldStates[id] = copyState(character.panel, character.items, character.skills)
+    changed = true
+  }
+  if (!changed) return character
+  return { ...character, worldStates }
+}
 
 /** 还没有 bookId 的旧副本、以及缺字段的人物，收进同一本书。 */
 export async function ensureLibrary(source?: InstanceForgeDB): Promise<void> {
@@ -13,33 +59,40 @@ export async function ensureLibrary(source?: InstanceForgeDB): Promise<void> {
   const orphanCharacters = characters.filter(
     (character) => !character.bookId || !Array.isArray(character.enteredWorldIds),
   )
-  if (orphanWorlds.length === 0 && orphanCharacters.length === 0) return
-
-  const earliest = books.slice().sort((a, b) => a.updatedAt - b.updatedAt)[0]
-  let bookId = earliest?.id
-  if (!bookId) {
-    bookId = createId('book')
-    const book: Book = {
-      id: bookId,
-      name: MIGRATED_BOOK_NAME,
-      premise: '',
-      updatedAt: Date.now(),
+  if (orphanWorlds.length > 0 || orphanCharacters.length > 0) {
+    const earliest = books.slice().sort((a, b) => a.updatedAt - b.updatedAt)[0]
+    let bookId = earliest?.id
+    if (!bookId) {
+      bookId = createId('book')
+      const book: Book = {
+        id: bookId,
+        name: MIGRATED_BOOK_NAME,
+        premise: '',
+        updatedAt: Date.now(),
+      }
+      await database.books.add(book)
     }
-    await database.books.add(book)
+
+    await database.transaction('rw', database.worlds, database.characters, async () => {
+      for (const world of orphanWorlds) {
+        await database.worlds.update(world.id, { bookId })
+      }
+      for (const character of characters) {
+        const patch: Partial<Character> = {}
+        if (!character.bookId) patch.bookId = bookId
+        if (!Array.isArray(character.enteredWorldIds)) {
+          patch.enteredWorldIds = character.worldId ? [character.worldId] : []
+        }
+        if (Object.keys(patch).length > 0) await database.characters.update(character.id, patch)
+      }
+    })
   }
 
-  await database.transaction('rw', database.worlds, database.characters, async () => {
-    for (const world of orphanWorlds) {
-      await database.worlds.update(world.id, { bookId })
-    }
-    for (const character of characters) {
-      const patch: Partial<Character> = {}
-      if (!character.bookId) patch.bookId = bookId
-      if (!Array.isArray(character.enteredWorldIds)) {
-        patch.enteredWorldIds = character.worldId ? [character.worldId] : []
-      }
-      if (Object.keys(patch).length > 0) await database.characters.update(character.id, patch)
-    }
+  const currentCharacters = await database.characters.toArray()
+  const withStates = currentCharacters.filter((character, index) => withEnteredStates(character) !== currentCharacters[index])
+  if (withStates.length === 0) return
+  await database.transaction('rw', database.characters, async () => {
+    for (const character of withStates) await database.characters.put(withEnteredStates(character))
   })
 }
 
@@ -100,8 +153,10 @@ export async function enterCharacters(characterIds: string[], worldId: string): 
             : [],
       )
       entered.add(worldId)
+      const drafted = withEnteredStates({ ...character, enteredWorldIds: [...entered] })
       await db.characters.update(id, {
-        enteredWorldIds: [...entered],
+        enteredWorldIds: drafted.enteredWorldIds,
+        worldStates: drafted.worldStates,
         worldId: character.worldId || worldId,
         updatedAt: Date.now(),
       })

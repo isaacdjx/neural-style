@@ -1,4 +1,4 @@
-import type { Character, Place, StoryNode, World } from '@/lib/db'
+import type { Character, Place, StoryNode, World, WorldRule } from '@/lib/db'
 
 const SENTENCE_END = /[^。！？!?；;]+[。！？!?；;]?/g
 
@@ -24,6 +24,7 @@ export function formatWorldState(input: {
   includeRules: boolean
   world: World | null
   premise?: string
+  bookRules?: WorldRule[]
   characters: Character[]
   places: Place[]
   recentNodes: StoryNode[]
@@ -32,7 +33,14 @@ export function formatWorldState(input: {
   const world = input.world
 
   const premise = input.premise?.trim()
-  if (premise) blocks.push(`大世界原设定：\n${premise}`)
+  const bookRules = (input.bookRules ?? []).map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
+  if (premise || bookRules) {
+    blocks.push(
+      [premise ? `大世界原设定：\n${premise}` : '', bookRules ? `大世界规则：\n${bookRules}` : '']
+        .filter(Boolean)
+        .join('\n\n'),
+    )
+  }
 
   if (!world) {
     blocks.push('（尚未选择副本）')
@@ -66,7 +74,10 @@ export function formatWorldState(input: {
             .map(([key, value]) => `${key}=${value}`)
             .join('，')
           const items = character.items.length > 0 ? `物品：${character.items.join('、')}` : ''
-          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items].filter(Boolean).join('\n')
+          const skills = character.skills.length > 0 ? `技能：${character.skills.join('、')}` : ''
+          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items, skills]
+            .filter(Boolean)
+            .join('\n')
         })
         .join('\n\n'),
     )

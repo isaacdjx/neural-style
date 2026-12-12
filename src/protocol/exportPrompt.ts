@@ -19,6 +19,7 @@ const TEMPLATE = `你是一个副本流互动小说的数据引擎。请根据�
 3. \`story_append.content\` 为本次生成的完整剧情正文，文风保持沉浸感，字数在 800-1500 字左右。
 4. 如出现新场景或新角色，必须在对应字段中补充英文的 \`image_prompt\` 方便我后续生图。
 5. \`world_update.id\`、\`characters_upsert\` 的 id、\`maps_upsert\` 的 id，以及 \`story_append\` 的 \`location_id\` 和 \`present_character_ids\`，必须沿用【当前世界状态】里给出的 id。不要给已有的副本、人物或地点新编 id。
+6. 大世界规则的新增放在根字段 \`book_rules_add\`。\`world_update.rules_add\` 只属于当前小世界。人物的 \`panel_patch\` 和 \`items_add\` 也只更新当前小世界里的状态。
 `
 
 /**

@@ -6,6 +6,7 @@ import {
   type World,
   type WorldRule,
 } from '@/lib/db'
+import { withEnteredStates } from '@/lib/library'
 
 import { createMemoryDirectory, type LibraryDirectory } from './libraryDirectory'
 
@@ -100,15 +101,31 @@ function rulesOf(value: unknown): WorldRule[] {
     if (!item || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
     const text = textField(record, 'text')
-    if (!text) continue
+    const id = textField(record, 'id')
+    if (!text && !id) continue
     const status = record.status
     rules.push({
-      id: textField(record, 'id') || text,
+      id: id || text,
       text,
       status: status === 'triggered' || status === 'solved' ? status : 'open',
     })
   }
   return rules
+}
+
+function worldStatesOf(value: unknown): Character['worldStates'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const states: NonNullable<Character['worldStates']> = {}
+  for (const [id, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const record = raw as Record<string, unknown>
+    states[id] = {
+      panel: panelOf(record.panel),
+      items: stringList(record.items),
+      skills: stringList(record.skills),
+    }
+  }
+  return states
 }
 
 function statsOf(value: unknown): Record<string, string | number> {
@@ -179,6 +196,7 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
         id: textField(record, 'id') || decodeURIComponent(bookMatch[1] ?? ''),
         name: textField(record, 'name') || '未命名书籍',
         premise: textField(record, 'premise'),
+        rules: rulesOf(record.rules),
         updatedAt: numberField(record, 'updatedAt'),
       })
     } else if (worldMatch) {
@@ -205,21 +223,27 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
       const bookId = decodeURIComponent(characterMatch[1] ?? '')
       const id = textField(record, 'id') || decodeURIComponent(characterMatch[2] ?? '')
       const portraitFile = textField(record, 'portraitFile')
-      characters.push({
-        id,
-        bookId,
-        worldId: textField(record, 'worldId'),
-        enteredWorldIds: stringList(record.enteredWorldIds),
-        name: textField(record, 'name') || '未命名人物',
-        bio: textField(record, 'bio'),
-        panel: panelOf(record.panel),
-        items: stringList(record.items),
-        skills: stringList(record.skills),
-      imagePrompt: textField(record, 'imagePrompt'),
-      externalIds: stringList(record.externalIds),
-      portrait: await readOptionalBytes(directory, portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null),
-        updatedAt: numberField(record, 'updatedAt'),
-      })
+      characters.push(
+        withEnteredStates({
+          id,
+          bookId,
+          worldId: textField(record, 'worldId'),
+          enteredWorldIds: stringList(record.enteredWorldIds),
+          name: textField(record, 'name') || '未命名人物',
+          bio: textField(record, 'bio'),
+          panel: panelOf(record.panel),
+          items: stringList(record.items),
+          skills: stringList(record.skills),
+          worldStates: worldStatesOf(record.worldStates),
+          imagePrompt: textField(record, 'imagePrompt'),
+          externalIds: stringList(record.externalIds),
+          portrait: await readOptionalBytes(
+            directory,
+            portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null,
+          ),
+          updatedAt: numberField(record, 'updatedAt'),
+        }),
+      )
     } else if (placeMatch) {
       const id = textField(record, 'id') || decodeURIComponent(placeMatch[3] ?? '')
       const imageFile = textField(record, 'imageFile')
@@ -266,7 +290,14 @@ async function writeForge(directory: LibraryDirectory): Promise<void> {
 export async function writeBookFile(directory: LibraryDirectory, book: Book): Promise<void> {
   await directory.writeText(
     bookFilePath(book.id),
-    jsonText({ version: LIBRARY_VERSION, id: book.id, name: book.name, premise: book.premise, updatedAt: book.updatedAt }),
+    jsonText({
+      version: LIBRARY_VERSION,
+      id: book.id,
+      name: book.name,
+      premise: book.premise,
+      rules: book.rules ?? [],
+      updatedAt: book.updatedAt,
+    }),
   )
 }
 
@@ -310,6 +341,7 @@ export async function writeCharacterFile(directory: LibraryDirectory, character:
       panel: character.panel,
       items: character.items,
       skills: character.skills,
+      worldStates: character.worldStates ?? {},
       imagePrompt: character.imagePrompt,
       externalIds: character.externalIds ?? [],
       portraitFile,

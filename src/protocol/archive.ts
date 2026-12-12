@@ -134,7 +134,7 @@ export async function readArchive(file: Blob): Promise<ArchivePlan> {
 export async function applyArchive(plan: ArchivePlan): Promise<void> {
   const worldIds = new Set(plan.data.worlds.map((world) => world.id))
   await db.transaction('rw', db.books, db.worlds, db.places, db.characters, db.storyNodes, async () => {
-    for (const book of plan.data.books ?? []) await db.books.put(book)
+    for (const book of plan.data.books ?? []) await db.books.put({ ...book, rules: book.rules ?? [] })
     for (const worldId of worldIds) {
       const nextPlaces = new Set(plan.data.places.filter((place) => place.worldId === worldId).map((place) => place.id))
       const nextCharacters = new Set(

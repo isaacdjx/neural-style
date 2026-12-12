@@ -4,7 +4,7 @@ import { diffProtocol } from '@/protocol/diff'
 import { buildExportPrompt } from '@/protocol/exportPrompt'
 import { extractJsonText, parseProtocolText } from '@/protocol/importParser'
 import { db } from '@/lib/db'
-import { charactersInWorld } from '@/lib/library'
+import { charactersInWorld, stateForWorld } from '@/lib/library'
 import { useImportFlow } from '@/stores/importFlow'
 import { useWorkspace } from '@/stores/workspace'
 
@@ -28,7 +28,13 @@ export async function exportCurrentPrompt(): Promise<void> {
     includeRules: state.includeRules,
     world: world ?? null,
     premise: book?.premise,
-    characters,
+    bookRules: book?.rules ?? [],
+    characters: world
+      ? characters.map((character) => {
+          const viewed = stateForWorld(character, world.id)
+          return { ...character, panel: viewed.panel, items: viewed.items, skills: viewed.skills }
+        })
+      : characters,
     places,
     recentNodes,
   })

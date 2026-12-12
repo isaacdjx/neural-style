@@ -1,5 +1,7 @@
 import { db } from '@/lib/db'
 
+import { stateForWorld } from '@/lib/library'
+
 import { matchCharacter, resolveWorldId } from './merge'
 import type { InstanceForgeV1 } from './schema'
 
@@ -55,6 +57,14 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
     pushField(entries, '背景生图', world?.imagePrompt, update.image_prompt)
   }
 
+  if (data.book_rules_add?.length) {
+    const book = world?.bookId ? await db.books.get(world.bookId) : undefined
+    const known = new Set((book?.rules ?? []).map((rule) => rule.text))
+    for (const rule of data.book_rules_add) {
+      if (!known.has(rule)) entries.push({ kind: 'add', label: '大世界规则', after: clip(rule) })
+    }
+  }
+
   for (const map of data.maps_upsert ?? []) {
     const place = await db.places.get(map.id)
     const title = map.name ?? place?.name ?? map.id
@@ -73,14 +83,15 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
       continue
     }
     const title = character.name ?? current?.name ?? character.id
+    const viewed = current ? stateForWorld(current, worldId) : undefined
     pushField(entries, `人物 ${title} / 姓名`, current?.name, character.name)
     pushField(entries, `人物 ${title} / 人物设定`, current?.bio, character.bio)
     pushField(entries, `人物 ${title} / 生图`, current?.imagePrompt, character.image_prompt)
     for (const [key, value] of Object.entries(character.panel_patch ?? {})) {
-      pushField(entries, `人物 ${title} / ${key}`, current?.panel[key], value)
+      pushField(entries, `人物 ${title} / ${key}`, viewed?.panel[key], value)
     }
     for (const item of character.items_add ?? []) {
-      if (!current?.items.includes(item)) {
+      if (!viewed?.items.includes(item)) {
         entries.push({ kind: 'add', label: `人物 ${title} / 物品`, after: clip(item) })
       }
     }

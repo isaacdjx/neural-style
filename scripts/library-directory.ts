@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 
 import { browserDb, db } from '../src/lib/db'
 import { createMemoryDirectory } from '../src/lib/libraryDirectory'
-import { bookFilePath, readLibrary, worldImagePath, writeLibrary, writeWorldFile } from '../src/lib/libraryFiles'
+import { ensureLibrary, stateForWorld } from '../src/lib/library'
+import { bookFilePath, readLibrary, worldImagePath, writeBookFile, writeCharacterFile, writeLibrary, writeWorldFile } from '../src/lib/libraryFiles'
 import { formatWorldState } from '../src/protocol/context'
 import { applyArchive, exportArchive, readArchive } from '../src/protocol/archive'
 import { applyProtocol } from '../src/protocol/merge'
@@ -222,6 +223,138 @@ async function main() {
   if (restored?.imagePrompt !== 'from protocol' || restored.summary !== packagedSetting || restoredBytes[0] !== 4) {
     throw new Error('project package did not restore the world background and setting')
   }
+
+  const ruleDirectory = createMemoryDirectory('规则')
+  await ruleDirectory.writeText(
+    'forge.json',
+    JSON.stringify({ format: 'instanceforge-library', version: 1, updatedAt: 1 }),
+  )
+  await ruleDirectory.writeText(
+    'books/book_rules/book.json',
+    JSON.stringify({
+      version: 1,
+      id: 'book_rules',
+      name: '规则书',
+      premise: '原文保持不动。\n第二段。',
+      updatedAt: 1,
+    }),
+  )
+  await ruleDirectory.writeText(
+    'books/book_rules/characters/char_duo.json',
+    JSON.stringify({
+      version: 1,
+      id: 'char_duo',
+      bookId: 'book_rules',
+      worldId: 'world_a',
+      enteredWorldIds: ['world_a', 'world_b'],
+      name: '阿楠',
+      bio: '守灯的人',
+      panel: { 所在: '港口' },
+      items: ['铜钥'],
+      skills: ['守夜'],
+      updatedAt: 1,
+    }),
+  )
+  const ruleLibrary = await readLibrary(ruleDirectory)
+  const ruleBook = ruleLibrary.books.find((book) => book.id === 'book_rules')
+  const duo = ruleLibrary.characters.find((character) => character.id === 'char_duo')
+  if (!ruleBook || ruleBook.premise !== '原文保持不动。\n第二段。' || (ruleBook.rules ?? []).length !== 0) {
+    throw new Error('old book without rules did not keep its premise')
+  }
+  if (!duo || duo.panel['所在'] !== '港口') throw new Error('base panel was cleared')
+  if (stateForWorld(duo, 'world_a').panel['所在'] !== '港口' || stateForWorld(duo, 'world_b').panel['所在'] !== '港口') {
+    throw new Error('entered worlds did not keep the existing panel')
+  }
+  await writeBookFile(ruleDirectory, {
+    ...ruleBook,
+    rules: [{ id: 'rule_fog', text: '雾天不启航', status: 'open' }],
+  })
+  await writeCharacterFile(ruleDirectory, {
+    ...duo,
+    worldStates: {
+      ...(duo.worldStates ?? {}),
+      world_a: { panel: { 所在: '雾港' }, items: ['铜钥'], skills: ['守夜'] },
+    },
+  })
+  const savedRules = await readLibrary(ruleDirectory)
+  const savedBook = savedRules.books.find((book) => book.id === 'book_rules')
+  const savedDuo = savedRules.characters.find((character) => character.id === 'char_duo')
+  if (savedBook?.premise !== '原文保持不动。\n第二段。' || savedBook.rules?.[0]?.text !== '雾天不启航') {
+    throw new Error('saving book rules rewrote the premise')
+  }
+  if (!savedDuo || stateForWorld(savedDuo, 'world_a').panel['所在'] !== '雾港' || stateForWorld(savedDuo, 'world_b').panel['所在'] !== '港口') {
+    throw new Error('per-world state was not stored separately')
+  }
+
+  await db.books.put(savedBook)
+  await db.worlds.put({
+    id: 'world_a',
+    bookId: 'book_rules',
+    name: '雾港',
+    summary: '',
+    stage: '',
+    goal: '',
+    rules: [{ id: 'rule_world', text: '小世界规则', status: 'open' }],
+    globalStats: {},
+    imagePrompt: '',
+    updatedAt: 1,
+  })
+  await db.worlds.put({
+    id: 'world_b',
+    bookId: 'book_rules',
+    name: '干船坞',
+    summary: '',
+    stage: '',
+    goal: '',
+    rules: [],
+    globalStats: {},
+    imagePrompt: '',
+    updatedAt: 1,
+  })
+  await db.characters.put(savedDuo)
+  await applyProtocol(
+    {
+      protocol: 'instance_forge_v1',
+      book_rules_add: ['铜钥不能外借'],
+      world_update: { id: 'world_other', rules_add: ['另一条小世界规则'] },
+      characters_upsert: [{ id: 'char_duo', panel_patch: { 所在: '干船坞' } }],
+    },
+    'world_b',
+  )
+  const afterBook = await db.books.get('book_rules')
+  const afterWorld = await db.worlds.get('world_a')
+  const afterDuo = await db.characters.get('char_duo')
+  if (afterBook?.premise !== '原文保持不动。\n第二段。') throw new Error('import rewrote the premise')
+  if (!afterBook.rules?.some((rule) => rule.text === '雾天不启航') || !afterBook.rules.some((rule) => rule.text === '铜钥不能外借')) {
+    throw new Error('book rules were not appended')
+  }
+  if (!afterWorld?.rules.some((rule) => rule.text === '小世界规则') || afterWorld.rules.some((rule) => rule.text === '另一条小世界规则')) {
+    throw new Error('small-world rules were mixed with book rules')
+  }
+  const importedWorld = await db.worlds.get('world_b')
+  if (!importedWorld?.rules.some((rule) => rule.text === '另一条小世界规则')) {
+    throw new Error('current world did not receive its own rule')
+  }
+  if (!afterDuo || afterDuo.panel['所在'] !== '港口') throw new Error('import changed the base panel')
+  if (stateForWorld(afterDuo, 'world_a').panel['所在'] !== '雾港' || stateForWorld(afterDuo, 'world_b').panel['所在'] !== '干船坞') {
+    throw new Error('import did not keep the two world states apart')
+  }
+  const prompt = formatWorldState({
+    includeRules: true,
+    world: afterWorld,
+    premise: afterBook.premise,
+    bookRules: afterBook.rules,
+    characters: [{ ...afterDuo, ...stateForWorld(afterDuo, 'world_b'), bio: afterDuo.bio, name: afterDuo.name, id: afterDuo.id } as typeof afterDuo],
+    places: [],
+    recentNodes: [],
+  })
+  if (!prompt.includes('大世界原设定') || !prompt.includes('原文保持不动') || !prompt.includes('大世界规则') || !prompt.includes('铜钥不能外借')) {
+    throw new Error(`export dropped the book setting:\n${prompt}`)
+  }
+  if (!prompt.includes('所在=干船坞') || prompt.includes('所在=雾港')) {
+    throw new Error(`export showed the wrong world state:\n${prompt}`)
+  }
+  await ensureLibrary()
 
   console.log('library-directory-ok')
 }
