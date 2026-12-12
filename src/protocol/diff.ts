@@ -1,10 +1,10 @@
 import { db } from '@/lib/db'
 
-import { resolveWorldId } from './merge'
+import { matchCharacter, resolveWorldId } from './merge'
 import type { InstanceForgeV1 } from './schema'
 
 export interface DiffEntry {
-  kind: 'add' | 'change'
+  kind: 'add' | 'change' | 'note'
   label: string
   before?: string
   after: string
@@ -36,6 +36,9 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
   const worldId = resolveWorldId(data, currentWorldId)
   const entries: DiffEntry[] = []
   const world = await db.worlds.get(worldId)
+  if (!world) {
+    entries.push({ kind: 'add', label: '新建小世界', after: clip(data.world_update?.name ?? worldId) })
+  }
   const update = data.world_update
   if (update) {
     pushField(entries, '副本名称', world?.name, update.name)
@@ -63,7 +66,11 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
   }
 
   for (const character of data.characters_upsert ?? []) {
-    const current = await db.characters.get(character.id)
+    const current = await matchCharacter(character.id, character.name, world?.bookId, worldId)
+    if (!current && !character.name?.trim()) {
+      entries.push({ kind: 'note', label: `人物 ${character.id}`, after: '没有对应到本书人物，未新建' })
+      continue
+    }
     const title = character.name ?? current?.name ?? character.id
     pushField(entries, `人物 ${title} / 姓名`, current?.name, character.name)
     pushField(entries, `人物 ${title} / 小传`, current?.bio, character.bio)

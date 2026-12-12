@@ -1,14 +1,38 @@
 import type { Character, Place, StoryNode, World } from '@/lib/db'
 
+const SENTENCE_END = /[^。！？!?；;]+[。！？!?；;]?/g
+
+/** 按句子截断。超长时停在句号、问号或叹号，并标明后面还有。 */
+export function excerptStory(content: string, limit = 180): string {
+  const normalized = content.replace(/\s+/g, ' ').trim()
+  if (normalized.length <= limit) return normalized
+  const parts = normalized.match(SENTENCE_END) ?? [normalized]
+  let out = ''
+  for (const part of parts) {
+    if (!out) {
+      out = part
+      continue
+    }
+    if (out.length + part.length > limit) break
+    out += part
+  }
+  if (out.length < normalized.length) return `${out}……（后面还有）`
+  return out
+}
+
 export function formatWorldState(input: {
   includeRules: boolean
   world: World | null
+  premise?: string
   characters: Character[]
   places: Place[]
   recentNodes: StoryNode[]
 }): string {
   const blocks: string[] = []
   const world = input.world
+
+  const premise = input.premise?.trim()
+  if (premise) blocks.push(`大世界原设定：\n${premise}`)
 
   if (!world) {
     blocks.push('（尚未选择副本）')
@@ -19,7 +43,7 @@ export function formatWorldState(input: {
       .join('\n')
     blocks.push(
       [
-        `副本：${world.name}`,
+        `副本：${world.name}（id：${world.id}）`,
         world.stage ? `阶段：${world.stage}` : '',
         world.goal ? `目标：${world.goal}` : '',
         world.summary ? `简介：${world.summary}` : '',
@@ -30,7 +54,7 @@ export function formatWorldState(input: {
         .join('\n'),
     )
   } else {
-    blocks.push(`副本：${world.name}（未包含规则）`)
+    blocks.push(`副本：${world.name}（id：${world.id}，未包含规则）`)
   }
 
   if (input.characters.length === 0) {
@@ -43,7 +67,7 @@ export function formatWorldState(input: {
             .map(([key, value]) => `${key}=${value}`)
             .join('，')
           const items = character.items.length > 0 ? `物品：${character.items.join('、')}` : ''
-          return [`人物：${character.name}`, character.bio, panel, items].filter(Boolean).join('\n')
+          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items].filter(Boolean).join('\n')
         })
         .join('\n\n'),
     )
@@ -55,7 +79,7 @@ export function formatWorldState(input: {
     blocks.push(
       input.places
         .map((place) =>
-          [`地点：${place.name}`, place.description, place.imagePrompt ? `生图：${place.imagePrompt}` : '']
+          [`地点：${place.name}（id：${place.id}）`, place.description, place.imagePrompt ? `生图：${place.imagePrompt}` : '']
             .filter(Boolean)
             .join('\n'),
         )
@@ -69,8 +93,7 @@ export function formatWorldState(input: {
     blocks.push(
       input.recentNodes
         .map((node, index) => {
-          const excerpt = node.content.replace(/\s+/g, ' ').slice(0, 120)
-          return `最近剧情 ${index + 1}：${node.chapterTitle || '未命名'}\n${excerpt}`
+          return `最近剧情 ${index + 1}：${node.chapterTitle || '未命名'}\n${excerptStory(node.content)}`
         })
         .join('\n\n'),
     )

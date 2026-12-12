@@ -1,0 +1,49 @@
+```json
+{
+  "protocol": "instance_forge_v1",
+  "world_update": {
+    "id": "world_01",
+    "name": "世界一：白帝学院",
+    "stage": "Day 1 · 夜晚",
+    "goal": "在学院钟声敲响三次前找到离开外院的方法",
+    "summary": "外院第一夜，钟声尚未敲响。走廊尽头挂着一面铜镜。",
+    "rules_add": ["巡夜人提灯经过时，弟子必须停在廊下"],
+    "global_stats": { "存活人数": 12, "警戒度": "中" }
+  },
+  "maps_upsert": [
+    {
+      "id": "map_01",
+      "name": "外院回廊",
+      "description": "木廊两侧挂着将熄的灯。尽头立着一面铜镜，镜面蒙着一层薄灰。",
+      "image_prompt": "ancient Chinese academy corridor at night, dim lanterns, bronze mirror at the far end, mist, cinematic"
+    }
+  ],
+  "characters_upsert": [
+    {
+      "id": "char_01",
+      "name": "苁蓉",
+      "bio": "外院弟子，性格冷静，擅长观察细节。",
+      "panel_patch": { "身份": "外院弟子", "当前状态": "停在廊下", "理智": 85 },
+      "items_add": ["残缺的门禁玉牌"],
+      "image_prompt": "young woman in dark academy robe, calm eyes, holding a cracked jade token, night lantern light"
+    },
+    {
+      "id": "char_02",
+      "name": "沈砚",
+      "bio": "外院巡夜人，话少，熟悉藏书阁的旧路。",
+      "panel_patch": { "身份": "巡夜人", "当前状态": "提灯巡夜" },
+      "image_prompt": "night watchman in dark robe holding a paper lantern, quiet expression, academy corridor"
+    }
+  ],
+  "story_append": {
+    "id": "node_001",
+    "chapter_title": "第一章：廊下提灯",
+    "stage": "Day 1 · 夜晚",
+    "location_id": "map_01",
+    "present_character_ids": ["char_01", "char_02"],
+    "content": "钟声还没有响。苁蓉停在外院回廊的柱子旁，手里握着那枚残缺的门禁玉牌。灯火一盏盏暗下去，走廊尽头的铜镜只剩一个模糊的轮廓。\n\n脚步声从另一头过来。沈砚提着灯，停在她面前，声音压得很低：走廊尽头的铜镜不要看。\n\n苁蓉没有回头。她看着沈砚手里的灯，问他钟声响过几次。沈砚摇头，说今夜还一次都没有。他把灯抬高一点，光落在玉牌的缺口上，又很快移开。",
+    "change_summary": ["解锁地点：外院回廊", "沈砚提醒：不要看走廊尽头的铜镜", "苁蓉 当前状态：停在廊下"],
+    "next_choices": ["跟着沈砚离开回廊", "等巡夜人走后再看铜镜"]
+  }
+}
+```

@@ -204,8 +204,9 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
         panel: panelOf(record.panel),
         items: stringList(record.items),
         skills: stringList(record.skills),
-        imagePrompt: textField(record, 'imagePrompt'),
-        portrait: await readOptionalBytes(directory, portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null),
+      imagePrompt: textField(record, 'imagePrompt'),
+      externalIds: stringList(record.externalIds),
+      portrait: await readOptionalBytes(directory, portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null),
         updatedAt: numberField(record, 'updatedAt'),
       })
     } else if (placeMatch) {
@@ -294,6 +295,7 @@ export async function writeCharacterFile(directory: LibraryDirectory, character:
       items: character.items,
       skills: character.skills,
       imagePrompt: character.imagePrompt,
+      externalIds: character.externalIds ?? [],
       portraitFile,
       updatedAt: character.updatedAt,
     }),

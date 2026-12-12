@@ -2,7 +2,7 @@ import { readClipboard, writeClipboard } from '@/lib/clipboard'
 import { formatWorldState } from '@/protocol/context'
 import { diffProtocol } from '@/protocol/diff'
 import { buildExportPrompt } from '@/protocol/exportPrompt'
-import { parseProtocolText } from '@/protocol/importParser'
+import { extractJsonText, parseProtocolText } from '@/protocol/importParser'
 import { db } from '@/lib/db'
 import { charactersInWorld } from '@/lib/library'
 import { useImportFlow } from '@/stores/importFlow'
@@ -11,6 +11,7 @@ import { useWorkspace } from '@/stores/workspace'
 export async function exportCurrentPrompt(): Promise<void> {
   const state = useWorkspace.getState()
   const world = state.currentWorldId ? await db.worlds.get(state.currentWorldId) : undefined
+  const book = world?.bookId ? await db.books.get(world.bookId) : undefined
   const characters = state.currentWorldId
     ? (await charactersInWorld(state.currentWorldId)).filter((item) => state.selectedCharacterIds.includes(item.id))
     : []
@@ -26,6 +27,7 @@ export async function exportCurrentPrompt(): Promise<void> {
   const worldState = formatWorldState({
     includeRules: state.includeRules,
     world: world ?? null,
+    premise: book?.premise,
     characters,
     places,
     recentNodes,
@@ -47,7 +49,7 @@ export async function exportCurrentPrompt(): Promise<void> {
 export async function beginImport(): Promise<void> {
   const flow = useImportFlow.getState()
   const text = await readClipboard()
-  if (!text || !text.trim()) {
+  if (!text?.trim() || !extractJsonText(text)) {
     flow.openPaste()
     return
   }

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { db, getLibraryGeneration, onLibraryChange } from '@/lib/db'
 import { charactersInWorld, ensureLibrary } from '@/lib/library'
@@ -79,6 +79,34 @@ export function useStoryNodes(worldId: string | null) {
     if (!worldId) return []
     return db.storyNodes.where('worldId').equals(worldId).sortBy('sortOrder')
   }, [worldId, generation])
+}
+
+/** 进入小世界后，已在这个世界里的人物默认带进导出。用户取消勾选后不会被重新勾上。 */
+export function useDefaultExportCharacters() {
+  const worldId = useWorkspace((state) => state.currentWorldId)
+  const characters = useCharacters(worldId)
+  const setSelectedCharacterIds = useWorkspace((state) => state.setSelectedCharacterIds)
+  const seenWorld = useRef<string | null>(null)
+  const known = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (!worldId) {
+      seenWorld.current = null
+      return
+    }
+    if (characters === undefined) return
+    if (seenWorld.current !== worldId) {
+      seenWorld.current = worldId
+      known.current = new Set(characters.map((character) => character.id))
+      setSelectedCharacterIds(characters.map((character) => character.id))
+      return
+    }
+    const newcomers = characters.filter((character) => !known.current.has(character.id))
+    if (newcomers.length === 0) return
+    for (const character of newcomers) known.current.add(character.id)
+    const current = useWorkspace.getState().selectedCharacterIds
+    setSelectedCharacterIds([...current, ...newcomers.map((character) => character.id)])
+  }, [worldId, characters, setSelectedCharacterIds])
 }
 
 /** 打开本地库，并把还没归书的旧副本收进一本书。 */

@@ -1,6 +1,6 @@
 import { db, type Character, type Place, type World, type WorldRule } from '@/lib/db'
 import { createId } from '@/lib/ids'
-import { ensureBookId } from '@/lib/library'
+import { ensureBookId, isInWorld } from '@/lib/library'
 
 import type { InstanceForgeV1 } from './schema'
 
@@ -38,9 +38,28 @@ export function mergeItems(current: string[], add: string[] | undefined): string
 }
 
 export function resolveWorldId(data: InstanceForgeV1, currentWorldId: string | null): string {
-  if (data.world_update?.id) return data.world_update.id
   if (currentWorldId) return currentWorldId
+  if (data.world_update?.id) return data.world_update.id
   throw new Error('没有可写入的副本。请先创建副本，或在 JSON 里提供 world_update.id。')
+}
+
+/** 先认 id，再认曾经合并过的外部 id，最后认同一本书里的同名人物。 */
+export async function matchCharacter(
+  incomingId: string,
+  name: string | undefined,
+  bookId: string | undefined,
+  worldId: string,
+): Promise<Character | undefined> {
+  const byId = await db.characters.get(incomingId)
+  if (byId) return byId
+  if (!bookId) return undefined
+  const roster = await db.characters.where('bookId').equals(bookId).toArray()
+  const byAlias = roster.find((character) => character.externalIds?.includes(incomingId))
+  if (byAlias) return byAlias
+  const trimmed = name?.trim()
+  if (!trimmed) return undefined
+  const sameName = roster.filter((character) => character.name.trim() === trimmed)
+  return sameName.find((character) => isInWorld(character, worldId)) ?? sameName[0]
 }
 
 function appendRules(current: WorldRule[], additions: string[] | undefined): WorldRule[] {
@@ -124,11 +143,17 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
 
     const worldRecord = await db.worlds.get(worldId)
     const characterBookId = worldRecord?.bookId ?? bookId
+    const idMap = new Map<string, string>()
     for (const character of data.characters_upsert ?? []) {
-      const prev = await db.characters.get(character.id)
+      const prev = await matchCharacter(character.id, character.name, characterBookId, worldId)
+      if (!prev && !character.name?.trim()) continue
+      const targetId = prev?.id ?? character.id
+      if (targetId !== character.id) idMap.set(character.id, targetId)
+      const aliases = new Set(prev?.externalIds ?? [])
+      if (character.id !== targetId) aliases.add(character.id)
       if (!prev) {
         const created: Character = {
-          id: character.id,
+          id: targetId,
           bookId: characterBookId,
           worldId,
           enteredWorldIds: [worldId],
@@ -138,6 +163,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           items: mergeItems([], character.items_add),
           skills: [],
           imagePrompt: character.image_prompt ?? '',
+          externalIds: [...aliases],
           updatedAt: now,
         }
         await db.characters.put(created)
@@ -156,6 +182,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           panel: mergePanel(prev.panel, character.panel_patch),
           items: mergeItems(prev.items, character.items_add),
           imagePrompt: character.image_prompt ?? prev.imagePrompt,
+          externalIds: [...aliases],
           updatedAt: now,
         }
         await db.characters.put(next)
@@ -175,7 +202,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           chapterTitle: story.chapter_title ?? '',
           stage: story.stage ?? '',
           locationId: story.location_id ?? null,
-          presentCharacterIds: story.present_character_ids ?? [],
+          presentCharacterIds: (story.present_character_ids ?? []).map((id) => idMap.get(id) ?? id),
           content: story.content,
           changeSummary: story.change_summary ?? [],
           nextChoices: story.next_choices ?? [],
@@ -187,7 +214,9 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           chapterTitle: story.chapter_title ?? prev.chapterTitle,
           stage: story.stage ?? prev.stage,
           locationId: story.location_id ?? prev.locationId,
-          presentCharacterIds: story.present_character_ids ?? prev.presentCharacterIds,
+          presentCharacterIds: story.present_character_ids
+            ? story.present_character_ids.map((id) => idMap.get(id) ?? id)
+            : prev.presentCharacterIds,
           content: story.content,
           changeSummary: story.change_summary ?? prev.changeSummary,
           nextChoices: story.next_choices ?? prev.nextChoices,

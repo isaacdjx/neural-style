@@ -69,7 +69,9 @@ export function ImportDialog() {
                     className={
                       entry.kind === 'add'
                         ? 'rounded-md bg-green-500/15 px-2 py-1 text-sm text-green-300'
-                        : 'rounded-md bg-yellow-500/15 px-2 py-1 text-sm text-yellow-200'
+                        : entry.kind === 'note'
+                          ? 'rounded-md bg-secondary px-2 py-1 text-sm text-muted-foreground'
+                          : 'rounded-md bg-yellow-500/15 px-2 py-1 text-sm text-yellow-200'
                     }
                   >
                     {entry.label}
