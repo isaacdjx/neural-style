@@ -36,7 +36,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
 
 ## book.json
 
-书籍。`premise` 是大世界元设定。
+书籍。`premise` 是大世界元设定，可以分成许多段。换行会保留，以前写过的短设定还在这个字段里。
 
 ```json
 {
@@ -75,7 +75,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
 
 ## 人物、地点、剧情
 
-人物 JSON 在书籍的 `characters/` 下。`portraitFile` 为 `media/<人物 id>.webp`，没有立绘时是 `null`。`enteredWorldIds` 是已经进入的小世界。
+人物 JSON 在书籍的 `characters/` 下，人物属于这本书。`bio` 是人物设定，可以很长，原来的小传还在这里。`imagePrompt` 是生图提示词。`portraitFile` 为 `media/<人物 id>.webp`，没有立绘时是 `null`。`enteredWorldIds` 是已经进入的小世界，可以是空数组；还没进入任何小世界的人物也留在这本书里。
 
 地点 JSON 在小世界的 `places/` 下。`imageFile` 同样指向旁边的 `media/`。
 

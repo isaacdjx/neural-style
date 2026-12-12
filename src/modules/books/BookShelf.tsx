@@ -50,7 +50,7 @@ function CreateBookDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent>
+      <DialogContent className="w-[min(40rem,calc(100%-1.5rem))]">
         <DialogTitle>新建书籍</DialogTitle>
         <DialogDescription className="sr-only">填写书名和大世界元设定</DialogDescription>
         <form
@@ -63,9 +63,9 @@ function CreateBookDialog({
           <TextField label="书名" value={name} autoFocus onChange={(event) => setName(event.target.value)} />
           <AreaField
             label="大世界元设定"
-            rows={4}
+            rows={16}
             value={premise}
-            placeholder="时代、力量、禁忌，以及所有小世界都要遵守的事实"
+            placeholder="按章节写完整的大世界设定。分段和换行会保留。"
             onChange={(event) => setPremise(event.target.value)}
           />
           {error ? <p className="text-xs text-destructive">{error}</p> : null}

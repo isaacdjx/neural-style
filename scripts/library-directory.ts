@@ -77,12 +77,17 @@ async function main() {
   if ((await db.books.get('book_demo'))?.premise !== '最初的元设定') throw new Error('folder was not loaded')
   if (await db.books.get('book_browser')) throw new Error('browser book leaked into the folder view')
 
-  await db.books.put({ id: 'book_demo', name: '示例书', premise: '改过的元设定', updatedAt: 3 })
+  const longPremise = '改过的元设定\n\n第二章\n灯塔每三声换一次颜色。'
+  await db.books.put({ id: 'book_demo', name: '示例书', premise: longPremise, updatedAt: 3 })
   await db.worlds.update('world_demo', { goal: '改过的目标' })
   await flushFolderWrites()
 
   const bookText = await directory.readText(bookFilePath('book_demo'))
-  if (!bookText?.includes('改过的元设定')) throw new Error(`book file was not updated: ${bookText}`)
+  if (!bookText?.includes('改过的元设定') || !bookText.includes('灯塔每三声换一次颜色。')) {
+    throw new Error(`book file was not updated: ${bookText}`)
+  }
+  const rereadBook = (await readLibrary(directory)).books.find((book) => book.id === 'book_demo')
+  if (rereadBook?.premise !== longPremise) throw new Error('long book premise lost its line breaks')
   const worldText = await directory.readText('books/book_demo/worlds/world_demo/world.json')
   if (!worldText?.includes('改过的目标')) throw new Error(`world file was not updated: ${worldText}`)
   if ((await browserDb.books.get('book_demo'))?.premise === '改过的元设定') {

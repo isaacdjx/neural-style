@@ -74,7 +74,7 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
     }
     const title = character.name ?? current?.name ?? character.id
     pushField(entries, `人物 ${title} / 姓名`, current?.name, character.name)
-    pushField(entries, `人物 ${title} / 小传`, current?.bio, character.bio)
+    pushField(entries, `人物 ${title} / 人物设定`, current?.bio, character.bio)
     pushField(entries, `人物 ${title} / 生图`, current?.imagePrompt, character.image_prompt)
     for (const [key, value] of Object.entries(character.panel_patch ?? {})) {
       pushField(entries, `人物 ${title} / ${key}`, current?.panel[key], value)

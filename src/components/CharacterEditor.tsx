@@ -15,15 +15,15 @@ function panelRows(character: Character): { key: string; value: string }[] {
 
 export function CharacterEditor({ character }: { character: Character }) {
   const [name, setName] = useState(character.name)
-  const [bio, setBio] = useState(character.bio)
-  const [imagePrompt, setImagePrompt] = useState(character.imagePrompt)
+  const [bio, setBio] = useState(character.bio ?? '')
+  const [imagePrompt, setImagePrompt] = useState(character.imagePrompt ?? '')
   const [rows, setRows] = useState(() => panelRows(character))
   const [items, setItems] = useState(character.items)
   const [skills, setSkills] = useState(character.skills)
   const [message, setMessage] = useState<string | null>(null)
   const portraitUrl = useObjectUrl(character.portrait)
 
-  async function save() {
+  function nextPanel(): Record<string, string | number | boolean> {
     const next: Record<string, string | number | boolean> = {}
     for (const row of rows) {
       const key = row.key.trim()
@@ -31,12 +31,17 @@ export function CharacterEditor({ character }: { character: Character }) {
       const prior = character.panel[key]
       next[key] = typeof prior === 'boolean' ? row.value === 'true' : parseStat(row.value)
     }
+    return next
+  }
+
+  async function save() {
+    const latest = (await db.characters.get(character.id)) ?? character
     await db.characters.put({
-      ...character,
-      name: name.trim() || character.name,
+      ...latest,
+      name: name.trim() || latest.name,
       bio,
       imagePrompt,
-      panel: applyPanelEdits(character.panel, next),
+      panel: applyPanelEdits(latest.panel, nextPanel()),
       items,
       skills,
       updatedAt: Date.now(),
@@ -47,7 +52,18 @@ export function CharacterEditor({ character }: { character: Character }) {
   async function onPortrait(file: File | undefined) {
     if (!file) return
     const portrait = await compressImageFile(file)
-    await db.characters.put({ ...character, portrait, updatedAt: Date.now() })
+    const latest = (await db.characters.get(character.id)) ?? character
+    await db.characters.put({
+      ...latest,
+      name: name.trim() || latest.name,
+      bio,
+      imagePrompt,
+      panel: applyPanelEdits(latest.panel, nextPanel()),
+      items,
+      skills,
+      portrait,
+      updatedAt: Date.now(),
+    })
   }
 
   return (
@@ -74,7 +90,13 @@ export function CharacterEditor({ character }: { character: Character }) {
         />
       </label>
       <TextField label="姓名" value={name} onChange={(event) => setName(event.target.value)} />
-      <AreaField label="小传" rows={3} value={bio} onChange={(event) => setBio(event.target.value)} />
+      <AreaField
+        label="人物设定"
+        rows={12}
+        value={bio}
+        placeholder="可以写完整的人物设定。分段和换行会保留，原来的小传也在这里。"
+        onChange={(event) => setBio(event.target.value)}
+      />
       <AreaField
         label="生图 Prompt"
         rows={2}

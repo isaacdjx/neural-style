@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { CharacterEditor } from '@/components/CharacterEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { AreaField, TextField } from '@/components/TextField'
@@ -38,7 +39,7 @@ function BookMetaDialog({ book, open, onOpenChange }: { book: Book; open: boolea
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="w-[min(40rem,calc(100%-1.5rem))]">
         <DialogTitle>大世界元设定</DialogTitle>
         <DialogDescription className="sr-only">修改书名和大世界元设定</DialogDescription>
         <form
@@ -51,9 +52,9 @@ function BookMetaDialog({ book, open, onOpenChange }: { book: Book; open: boolea
           <TextField label="书名" value={name} autoFocus onChange={(event) => setName(event.target.value)} />
           <AreaField
             label="大世界元设定"
-            rows={6}
+            rows={16}
             value={premise}
-            placeholder="时代、力量、禁忌，以及所有小世界都要遵守的事实"
+            placeholder="按章节写完整的大世界设定。分段和换行会保留。"
             onChange={(event) => setPremise(event.target.value)}
           />
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
@@ -232,6 +233,8 @@ function EnterMenu({ character, worlds }: { character: Character; worlds: World[
 function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }) {
   const characters = useBookCharacters(bookId) ?? []
   const [creating, setCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editing = characters.find((character) => character.id === editingId) ?? null
 
   return (
     <section aria-labelledby="book-characters-title">
@@ -259,7 +262,12 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
                     <p className="truncate text-sm font-medium">{character.name}</p>
                     {character.bio ? <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{character.bio}</p> : null}
                   </div>
-                  <EnterMenu character={character} worlds={worlds} />
+                  <div className="flex shrink-0 gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setEditingId(character.id)}>
+                      编辑
+                    </Button>
+                    <EnterMenu character={character} worlds={worlds} />
+                  </div>
                 </div>
                 {entered.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1 pl-12">
@@ -287,6 +295,13 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
         </ul>
       )}
       <CreateCharacterDialog bookId={bookId} open={creating} onOpenChange={setCreating} />
+      <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditingId(null) }}>
+        <DialogContent className="w-[min(40rem,calc(100%-1.5rem))]">
+          <DialogTitle>{editing?.name || '人物'}</DialogTitle>
+          <DialogDescription className="sr-only">编辑人物设定、立绘和生图 Prompt。还没进入小世界也可以保存。</DialogDescription>
+          {editing ? <CharacterEditor key={editing.id} character={editing} /> : null}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }
