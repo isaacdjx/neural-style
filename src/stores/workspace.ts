@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 export type LibraryPanel = 'settings' | 'maps' | 'characters'
-export type MobileSection = 'settings' | 'characters' | 'maps' | 'clues'
+export type MobileSection = 'settings' | 'characters' | 'maps' | 'clues' | 'protocol'
 export type DrawerKind = 'library' | 'character'
 
 interface WorkspaceState {
@@ -33,6 +33,7 @@ interface WorkspaceState {
   includeRecentStory: boolean
   setIncludeRecentStory: (value: boolean) => void
   selectedCharacterIds: string[]
+  setSelectedCharacterIds: (ids: string[]) => void
   toggleCharacterExport: (id: string) => void
   selectedPlaceIds: string[]
   togglePlaceExport: (id: string) => void
@@ -57,11 +58,18 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   showBooks: () => set({ currentBookId: null, currentWorldId: null, ...clearedSelection() }),
   openBook: (currentBookId) => set({ currentBookId, currentWorldId: null, ...clearedSelection() }),
   enterWorld: (currentWorldId, currentBookId) =>
-    set({
-      currentWorldId,
-      currentBookId,
-      libraryPanel: 'settings',
-      ...clearedSelection(),
+    set((state) => {
+      const sameWorld = state.currentWorldId === currentWorldId
+      return {
+        currentWorldId,
+        currentBookId,
+        libraryPanel: 'settings',
+        mobileSection: sameWorld ? state.mobileSection : 'protocol',
+        selectedCharacterId: sameWorld ? state.selectedCharacterId : null,
+        selectedCharacterIds: sameWorld ? state.selectedCharacterIds : [],
+        selectedPlaceIds: sameWorld ? state.selectedPlaceIds : [],
+        headerExpanded: false,
+      }
     }),
   leaveWorld: () => set({ currentWorldId: null, ...clearedSelection() }),
   instruction: '',
@@ -82,6 +90,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   includeRecentStory: true,
   setIncludeRecentStory: (includeRecentStory) => set({ includeRecentStory }),
   selectedCharacterIds: [],
+  setSelectedCharacterIds: (selectedCharacterIds) => set({ selectedCharacterIds }),
   toggleCharacterExport: (id) =>
     set((state) => ({
       selectedCharacterIds: state.selectedCharacterIds.includes(id)

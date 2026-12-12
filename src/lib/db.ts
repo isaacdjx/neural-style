@@ -65,6 +65,8 @@ export interface Character {
   skills: string[]
   imagePrompt: string
   portrait?: Blob
+  /** 模型用过、但已经对应到这个人物的外部 id。不参与协议输出。 */
+  externalIds?: string[]
   updatedAt: number
 }
 

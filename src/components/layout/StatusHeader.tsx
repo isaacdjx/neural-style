@@ -42,7 +42,7 @@ export function StatusHeader() {
   return (
     <header className="shrink-0 border-b bg-background/90 backdrop-blur">
       <div className="flex h-14 w-full items-center gap-3 px-3 sm:px-4">
-        <nav aria-label="当前位置" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+        <nav aria-label="当前位置" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto text-sm">
           <button type="button" onClick={showBooks} className="shrink-0 font-semibold tracking-wide">
             副本工坊
           </button>
@@ -59,7 +59,7 @@ export function StatusHeader() {
             <>
               <CrumbSep />
               {currentWorldId ? (
-                <button type="button" onClick={leaveWorld} className="truncate text-muted-foreground hover:text-foreground">
+                <button type="button" onClick={leaveWorld} className="shrink-0 text-muted-foreground hover:text-foreground">
                   {book.name}
                 </button>
               ) : (
@@ -70,7 +70,7 @@ export function StatusHeader() {
           {currentWorldId ? (
             <>
               <CrumbSep />
-              <span className="truncate font-medium">{world?.name ?? '这个世界'}</span>
+              <span className="shrink-0 font-medium">{world?.name ?? '这个世界'}</span>
             </>
           ) : null}
         </nav>
@@ -78,7 +78,7 @@ export function StatusHeader() {
           数据
         </Button>
         {currentWorldId ? (
-          <button type="button" className="max-w-[40%] shrink-0 text-right" onClick={toggleHeader} aria-expanded={expanded}>
+          <button type="button" className="max-w-28 shrink-0 text-right sm:max-w-[40%]" onClick={toggleHeader} aria-expanded={expanded}>
             <p className="truncate text-xs font-medium">{world?.stage || '阶段待定'}</p>
             <p className="truncate text-[11px] text-muted-foreground">{world?.goal || '目标待定'}</p>
           </button>

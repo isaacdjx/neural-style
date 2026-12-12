@@ -1,0 +1,34 @@
+```json
+{
+  "protocol": "instance_forge_v1",
+  "world_update": {
+    "id": "world_01",
+    "stage": "Day 1 · 深夜",
+    "global_stats": { "警戒度": "高" }
+  },
+  "maps_upsert": [
+    {
+      "id": "map_02",
+      "name": "外院藏书阁",
+      "description": "三层木质建筑，门半掩着，里面有旧纸和铁锈味。",
+      "image_prompt": "ancient Chinese academy library at night, half-open wooden door, dim interior, dust"
+    }
+  ],
+  "characters_upsert": [
+    {
+      "id": "char_01",
+      "panel_patch": { "当前状态": "警觉", "理智": 78 }
+    }
+  ],
+  "story_append": {
+    "id": "node_002",
+    "chapter_title": "第二章：藏书阁的门",
+    "stage": "Day 1 · 深夜",
+    "location_id": "map_02",
+    "present_character_ids": ["char_01", "char_02"],
+    "content": "苁蓉跟着沈砚离开回廊。铜镜被留在身后，她始终没有回头。\n\n沈砚把她带到外院藏书阁。门半掩着，里面有旧纸和铁锈味。他说，离开外院的路不在铜镜那边，在这扇门后面，但要等钟声响过一次才能进去。\n\n远处传来第一声钟。苁蓉握紧玉牌，理智被这一声敲得发紧。沈砚侧过身，让出门缝。",
+    "change_summary": ["解锁地点：外院藏书阁", "警戒度：中 → 高", "苁蓉 理智：85 → 78", "阶段：Day 1 · 深夜"],
+    "next_choices": ["推门进入藏书阁", "先问沈砚门后有什么"]
+  }
+}
+```

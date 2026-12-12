@@ -2,7 +2,7 @@ import { ArchiveDialog } from '@/components/ArchiveDialog'
 import { ImportDialog } from '@/components/ImportDialog'
 import { LibraryDirectoryDialog } from '@/components/LibraryDirectoryDialog'
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
-import { usePrepareLibrary } from '@/hooks/useWorldData'
+import { useDefaultExportCharacters, usePrepareLibrary } from '@/hooks/useWorldData'
 import { BookDetail, BookShelf } from '@/modules/books'
 import { SelectedCharacter } from '@/modules/characters'
 import { ProtocolHub } from '@/modules/protocol'
@@ -16,6 +16,7 @@ import { StatusHeader } from './StatusHeader'
 
 export function AppShell() {
   const library = usePrepareLibrary()
+  useDefaultExportCharacters()
   const drawer = useWorkspace((state) => state.drawer)
   const closeDrawer = useWorkspace((state) => state.closeDrawer)
   const notice = useWorkspace((state) => state.notice)
