@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { AreaField } from '@/components/TextField'
@@ -7,6 +7,8 @@ import { useObjectUrl } from '@/hooks/useObjectUrl'
 import { writeClipboard } from '@/lib/clipboard'
 import { db, type World } from '@/lib/db'
 import { compressImageFile } from '@/lib/images'
+
+import { SettingExchange } from '@/modules/protocol/SettingExchange'
 
 import { WorldMetaFields } from './WorldMetaFields'
 import { applyDraft, draftFromWorld, type WorldDraft } from './worldDraft'
@@ -17,6 +19,11 @@ function SettingsForm({ world }: { world: World }) {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const backgroundUrl = useObjectUrl(world.background)
+
+  useEffect(() => {
+    setDraft(draftFromWorld(world))
+    setImagePrompt(world.imagePrompt ?? '')
+  }, [world.id, world.updatedAt])
 
   async function save() {
     if (!draft.name.trim()) {
@@ -64,9 +71,10 @@ function SettingsForm({ world }: { world: World }) {
       <div>
         <h2 className="text-sm font-semibold">小世界元设定</h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          元设定可以写成完整的世界圣经。背景图在外部生成后上传。规则有没有触发，展开顶栏后点状态即可切换。
+          元设定可以写成完整的世界圣经。可以导出给外部大模型，再把回复导入回来。背景图在外部生成后上传。
         </p>
       </div>
+      <SettingExchange scope="world" />
       {backgroundUrl ? (
         <img src={backgroundUrl} alt="" className="h-36 w-full rounded-md object-cover" />
       ) : (

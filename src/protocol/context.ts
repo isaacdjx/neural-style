@@ -28,6 +28,8 @@ export function formatWorldState(input: {
   characters: Character[]
   places: Place[]
   recentNodes: StoryNode[]
+  /** 没有小世界时放进上下文的一句说明。缺省则写「尚未选择副本」。 */
+  emptyWorldText?: string
 }): string {
   const blocks: string[] = []
   const world = input.world
@@ -43,10 +45,15 @@ export function formatWorldState(input: {
   }
 
   if (!world) {
-    blocks.push('（尚未选择副本）')
+    blocks.push(input.emptyWorldText ?? '（尚未选择副本）')
   } else {
     const setting = (world.summary ?? '').trim()
-    const lines = [`副本：${world.name}（id：${world.id}）`, setting ? `小世界元设定：\n${setting}` : '']
+    const background = world.imagePrompt?.trim()
+    const lines = [
+      `副本：${world.name}（id：${world.id}）`,
+      setting ? `小世界元设定：\n${setting}` : '',
+      background ? `背景生图：${background}` : '背景生图：无',
+    ]
     if (input.includeRules) {
       const rules = world.rules.map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
       const stats = Object.entries(world.globalStats)
@@ -75,7 +82,8 @@ export function formatWorldState(input: {
             .join('，')
           const items = character.items.length > 0 ? `物品：${character.items.join('、')}` : ''
           const skills = character.skills.length > 0 ? `技能：${character.skills.join('、')}` : ''
-          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items, skills]
+          const portrait = character.imagePrompt?.trim() ? `生图：${character.imagePrompt.trim()}` : ''
+          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items, skills, portrait]
             .filter(Boolean)
             .join('\n')
         })

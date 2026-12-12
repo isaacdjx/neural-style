@@ -27,9 +27,11 @@ export function ImportDialog() {
     if (!pending || saving) return
     setSaving(true)
     try {
-      const worldId = await commitImport(pending, currentWorldId)
-      const world = await db.worlds.get(worldId)
-      if (world?.bookId) enterWorld(world.id, world.bookId)
+      const worldId = await commitImport(pending, currentWorldId, useWorkspace.getState().currentBookId)
+      if (worldId) {
+        const world = await db.worlds.get(worldId)
+        if (world?.bookId) enterWorld(world.id, world.bookId)
+      }
       setNotice('已写入本地库')
       close()
     } catch (caught) {

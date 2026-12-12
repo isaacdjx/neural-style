@@ -49,6 +49,11 @@ export const instanceForgeV1Schema = z.object({
   protocol: z.literal(PROTOCOL_ID),
   /** 追加到当前书籍的大世界规则。不改原设定正文，也不改小世界自己的规则。 */
   book_rules_add: z.array(z.string()).optional(),
+  /**
+   * 整篇替换大世界元设定。缺省时不改原文。
+   * 只有用户确认导入后才会写入。
+   */
+  book_premise: z.string().optional(),
   world_update: worldUpdateSchema.optional(),
   maps_upsert: z.array(mapUpsertSchema).optional(),
   characters_upsert: z.array(characterUpsertSchema).optional(),
