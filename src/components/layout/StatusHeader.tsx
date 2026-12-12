@@ -94,8 +94,8 @@ export function StatusHeader() {
             ) : (
               <ul className="mt-1 flex flex-col gap-1">
                 {world.rules.map((rule) => (
-                  <li key={rule.id} className="flex items-start justify-between gap-2 text-xs">
-                    <span>{rule.text}</span>
+                  <li key={rule.id} className="flex items-start justify-between gap-3 text-xs leading-relaxed">
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap">{rule.text}</span>
                     <button type="button" className="shrink-0 text-muted-foreground" onClick={() => void cycleRule(rule.id)}>
                       {STATUS_LABEL[rule.status]}
                     </button>

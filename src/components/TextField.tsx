@@ -17,12 +17,13 @@ export function TextField({
 
 export function AreaField({
   label,
+  className,
   ...props
 }: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
       {label}
-      <textarea className={`resize-y ${controlClass}`} {...props} />
+      <textarea className={`resize-y leading-7 ${controlClass} ${className ?? ''}`} {...props} />
     </label>
   )
 }
