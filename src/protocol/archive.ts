@@ -15,8 +15,10 @@ interface ArchiveCharacter extends Omit<Character, 'portrait' | 'bookId' | 'ente
   portraitFile?: string
 }
 
-interface ArchiveWorld extends Omit<World, 'bookId'> {
+interface ArchiveWorld extends Omit<World, 'bookId' | 'background' | 'imagePrompt'> {
   bookId?: string
+  imagePrompt?: string
+  backgroundFile?: string
 }
 
 interface ArchiveFile {
@@ -59,7 +61,13 @@ export async function exportArchive(): Promise<Blob> {
   const data: ArchiveFile = {
     version: 2,
     books,
-    worlds,
+    worlds: worlds.map((world) => {
+      const { background, ...rest } = world
+      if (!background) return rest
+      const backgroundFile = `images/world-${world.id}.webp`
+      zip.file(backgroundFile, background)
+      return { ...rest, backgroundFile }
+    }),
     places: places.map((place) => {
       const { image, ...rest } = place
       if (!image) return rest
@@ -99,6 +107,7 @@ export async function readArchive(file: Blob): Promise<ArchivePlan> {
   if (!isArchiveFile(parsed)) throw new Error('压缩包格式无法识别')
 
   const needed = [
+    ...parsed.worlds.map((world) => world.backgroundFile),
     ...parsed.places.map((place) => place.imageFile),
     ...parsed.characters.map((character) => character.portraitFile),
   ].filter((name): name is string => Boolean(name))
@@ -145,7 +154,15 @@ export async function applyArchive(plan: ArchivePlan): Promise<void> {
       }
     }
 
-    for (const world of plan.data.worlds) await db.worlds.put({ ...world, bookId: world.bookId ?? '' })
+    for (const world of plan.data.worlds) {
+      const { backgroundFile, ...rest } = world
+      await db.worlds.put({
+        ...rest,
+        bookId: rest.bookId ?? '',
+        imagePrompt: rest.imagePrompt ?? '',
+        background: backgroundFile ? plan.images.get(backgroundFile) : undefined,
+      })
+    }
     for (const place of plan.data.places) {
       const { imageFile, ...rest } = place
       await db.places.put({ ...rest, image: imageFile ? plan.images.get(imageFile) : undefined })

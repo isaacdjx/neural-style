@@ -48,7 +48,8 @@
     "stage": "Day 1 · 夜晚",
     "goal": "在学院钟声敲响三次前找到离开外院的方法",
     "rules_add": ["夜晚十点后禁止直视走廊尽头的铜镜"],
-    "global_stats": { "存活人数": 12, "警戒度": "中" }
+    "global_stats": { "存活人数": 12, "警戒度": "中" },
+    "image_prompt": "misty academy courtyard at night, cinematic"
   },
   "maps_upsert": [
     {
@@ -83,6 +84,8 @@
     "next_choices": ["推开二楼暗门", "留在原地等待巡夜人离开"]
   }
 }
+
+`world_update.image_prompt` 是当前小世界的背景生图提示词，可以不写。导入只保存这段文字，不生成图片，也不写入背景图文件。
 
 2. 导出给 Grok / Gemini 的标准 Prompt 模板
 工作台点击「导出 Prompt」时，自动拼接以下结构复制到剪贴板：

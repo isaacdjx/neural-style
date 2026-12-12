@@ -14,6 +14,8 @@ export const worldUpdateSchema = z.object({
   summary: z.string().optional(),
   rules_add: z.array(z.string()).optional(),
   global_stats: z.record(z.string(), statValue).optional(),
+  /** 当前小世界的背景生图提示词。只存文字，不带图片。 */
+  image_prompt: z.string().optional(),
 })
 
 export const mapUpsertSchema = z.object({

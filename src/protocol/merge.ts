@@ -96,6 +96,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         goal: update?.goal ?? '',
         rules: appendRules([], update?.rules_add),
         globalStats: { ...(update?.global_stats ?? {}) },
+        imagePrompt: update?.image_prompt ?? '',
         updatedAt: now,
       }
       await db.worlds.put(created)
@@ -111,6 +112,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         globalStats: update?.global_stats
           ? { ...existing.globalStats, ...update.global_stats }
           : existing.globalStats,
+        imagePrompt: update?.image_prompt ?? existing.imagePrompt ?? '',
         updatedAt: now,
       }
       await db.worlds.put(next)

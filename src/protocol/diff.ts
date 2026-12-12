@@ -52,6 +52,7 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
     for (const [key, value] of Object.entries(update.global_stats ?? {})) {
       pushField(entries, `全局状态 ${key}`, world?.globalStats[key], value)
     }
+    pushField(entries, '背景生图', world?.imagePrompt, update.image_prompt)
   }
 
   for (const map of data.maps_upsert ?? []) {

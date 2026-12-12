@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto'
 
 import { browserDb, db } from '../src/lib/db'
 import { createMemoryDirectory } from '../src/lib/libraryDirectory'
-import { bookFilePath, readLibrary, writeLibrary } from '../src/lib/libraryFiles'
+import { bookFilePath, readLibrary, worldImagePath, writeLibrary, writeWorldFile } from '../src/lib/libraryFiles'
+import { applyArchive, exportArchive, readArchive } from '../src/protocol/archive'
+import { applyProtocol } from '../src/protocol/merge'
 import { attachLibraryDirectory, flushFolderWrites, switchToBrowserLibrary } from '../src/lib/libraryFolder'
 
 async function main() {
@@ -20,6 +22,7 @@ async function main() {
         goal: '找到出口',
         rules: [{ id: 'rule_demo', text: '一条规则', status: 'open' }],
         globalStats: { 人数: 1 },
+        imagePrompt: '',
         updatedAt: 1,
       },
     ],
@@ -91,6 +94,96 @@ async function main() {
   switchToBrowserLibrary()
   if ((await db.books.get('book_browser'))?.name !== '浏览器里的书') throw new Error('switching back did not restore the browser library')
   if ((await db.books.get('book_demo'))?.premise === '改过的元设定') throw new Error('browser view is showing the folder edit')
+
+  const oldDirectory = createMemoryDirectory('旧目录')
+  await oldDirectory.writeText(
+    'forge.json',
+    JSON.stringify({ format: 'instanceforge-library', version: 1, updatedAt: 1 }),
+  )
+  await oldDirectory.writeText(
+    'books/book_old/book.json',
+    JSON.stringify({ version: 1, id: 'book_old', name: '旧书', premise: '', updatedAt: 1 }),
+  )
+  await oldDirectory.writeText(
+    'books/book_old/worlds/world_old/world.json',
+    JSON.stringify({
+      version: 1,
+      id: 'world_old',
+      bookId: 'book_old',
+      name: '旧世界',
+      summary: '',
+      stage: '',
+      goal: '',
+      rules: [],
+      globalStats: {},
+      updatedAt: 1,
+    }),
+  )
+  const oldLibrary = await readLibrary(oldDirectory)
+  const oldWorld = oldLibrary.worlds.find((world) => world.id === 'world_old')
+  if (!oldWorld || oldWorld.imagePrompt !== '' || oldWorld.background) {
+    throw new Error('old world without a background did not load')
+  }
+
+  const background = new Blob([Uint8Array.from([9, 8, 7, 6])], { type: 'image/webp' })
+  await writeWorldFile(oldDirectory, { ...oldWorld, imagePrompt: 'night courtyard', background })
+  const withBackground = await readLibrary(oldDirectory)
+  const stored = withBackground.worlds.find((world) => world.id === 'world_old')
+  const storedBytes = new Uint8Array(await (stored?.background?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0))))
+  if (stored?.imagePrompt !== 'night courtyard' || storedBytes.length !== 4 || storedBytes[0] !== 9) {
+    throw new Error('world background was not stored beside world.json')
+  }
+  if (!(await oldDirectory.readBytes(worldImagePath('book_old', 'world_old')))) {
+    throw new Error('background file is missing')
+  }
+
+  await db.books.put({ id: 'book_bg', name: '背景书', premise: '', updatedAt: 1 })
+  await db.worlds.put({
+    id: 'world_bg',
+    bookId: 'book_bg',
+    name: '背景世界',
+    summary: '',
+    stage: '',
+    goal: '',
+    rules: [],
+    globalStats: {},
+    imagePrompt: '',
+    updatedAt: 1,
+  })
+  await applyProtocol(
+    { protocol: 'instance_forge_v1', world_update: { id: 'world_other', image_prompt: 'from protocol' } },
+    'world_bg',
+  )
+  const prompted = await db.worlds.get('world_bg')
+  if (prompted?.imagePrompt !== 'from protocol' || prompted.background) {
+    throw new Error('protocol image prompt was not stored as text only')
+  }
+  if (await db.worlds.get('world_other')) throw new Error('protocol created another world for the background prompt')
+
+  await db.worlds.put({
+    ...(await db.worlds.get('world_bg'))!,
+    background: new Blob([Uint8Array.from([4, 5, 6])], { type: 'image/webp' }),
+  })
+  const zip = await exportArchive()
+  const plan = await readArchive(zip)
+  const archived = plan.data.worlds.find((world) => world.id === 'world_bg')
+  const archivedBytes = new Uint8Array(
+    await (archived?.backgroundFile ? plan.images.get(archived.backgroundFile)?.arrayBuffer() : Promise.resolve(new ArrayBuffer(0))) ??
+      new ArrayBuffer(0),
+  )
+  if (archived?.backgroundFile !== 'images/world-world_bg.webp' || archivedBytes[0] !== 4) {
+    throw new Error('project package did not keep the world background')
+  }
+  const cleared = { ...(await db.worlds.get('world_bg'))! }
+  delete cleared.background
+  cleared.imagePrompt = ''
+  await db.worlds.put(cleared)
+  await applyArchive(plan)
+  const restored = await db.worlds.get('world_bg')
+  const restoredBytes = new Uint8Array(await (restored?.background?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0))))
+  if (restored?.imagePrompt !== 'from protocol' || restoredBytes[0] !== 4) {
+    throw new Error('project package did not restore the world background')
+  }
 
   console.log('library-directory-ok')
 }

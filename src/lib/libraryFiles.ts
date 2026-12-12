@@ -42,6 +42,10 @@ export function worldFilePath(bookId: string, worldId: string): string {
   return `books/${fileId(bookId)}/worlds/${fileId(worldId)}/world.json`
 }
 
+export function worldImagePath(bookId: string, worldId: string): string {
+  return `books/${fileId(bookId)}/worlds/${fileId(worldId)}/media/${fileId(worldId)}.webp`
+}
+
 export function characterFilePath(bookId: string, characterId: string): string {
   return `books/${fileId(bookId)}/characters/${fileId(characterId)}.json`
 }
@@ -188,6 +192,13 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
         goal: textField(record, 'goal'),
         rules: rulesOf(record.rules),
         globalStats: statsOf(record.globalStats),
+        imagePrompt: textField(record, 'imagePrompt'),
+        background: await readOptionalBytes(
+          directory,
+          textField(record, 'backgroundFile')
+            ? `books/${worldMatch[1]}/worlds/${worldMatch[2]}/${textField(record, 'backgroundFile')}`
+            : null,
+        ),
         updatedAt: numberField(record, 'updatedAt'),
       })
     } else if (characterMatch) {
@@ -260,6 +271,9 @@ export async function writeBookFile(directory: LibraryDirectory, book: Book): Pr
 }
 
 export async function writeWorldFile(directory: LibraryDirectory, world: World): Promise<void> {
+  const backgroundFile = world.background ? `media/${fileId(world.id)}.webp` : null
+  if (world.background) await directory.writeBytes(worldImagePath(world.bookId, world.id), world.background)
+  else await directory.remove(worldImagePath(world.bookId, world.id))
   await directory.writeText(
     worldFilePath(world.bookId, world.id),
     jsonText({
@@ -272,6 +286,8 @@ export async function writeWorldFile(directory: LibraryDirectory, world: World):
       goal: world.goal,
       rules: world.rules,
       globalStats: world.globalStats,
+      imagePrompt: world.imagePrompt ?? '',
+      backgroundFile,
       updatedAt: world.updatedAt,
     }),
   )

@@ -41,6 +41,7 @@ async function main() {
     goal: '在学院钟声敲响三次前找到离开外院的方法',
     rules: [{ id: 'rule_mirror', text: '夜晚十点后禁止直视走廊尽头的铜镜', status: 'open' }],
     globalStats: { 存活人数: 12, 警戒度: '中' },
+    imagePrompt: '',
     updatedAt: 1,
   })
   await db.characters.bulkPut([

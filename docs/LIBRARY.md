@@ -16,6 +16,7 @@ books/<书籍 id>/book.json
 books/<书籍 id>/characters/<人物 id>.json
 books/<书籍 id>/characters/media/<人物 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/world.json
+books/<书籍 id>/worlds/<小世界 id>/media/<小世界 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/places/<地点 id>.json
 books/<书籍 id>/worlds/<小世界 id>/places/media/<地点 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/story/<段落 id>.json
@@ -62,11 +63,15 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
   "goal": "找到出口",
   "rules": [{ "id": "rule_example", "text": "一条规则", "status": "open" }],
   "globalStats": { "人数": 1 },
+  "imagePrompt": "misty academy courtyard at night, cinematic",
+  "backgroundFile": "media/world_example.webp",
   "updatedAt": 0
 }
 ```
 
-`status` 是 `open`、`triggered` 或 `solved`。
+`status` 是 `open`、`triggered` 或 `solved`。`imagePrompt` 是背景的生图提示词，`backgroundFile` 指向同级 `media/` 里用户上传的 WebP。这两个字段可以不写。版本仍是 1，没有背景图的旧目录照常打开。应用不会自己生成这张图。
+
+项目包 zip 里，同一张图是 `images/world-<小世界 id>.webp`。`instanceforge.json` 只写 `backgroundFile`，不把图片嵌进 JSON。没有这张图的旧项目包仍可导入。
 
 ## 人物、地点、剧情
 

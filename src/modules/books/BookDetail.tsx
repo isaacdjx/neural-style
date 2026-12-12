@@ -325,6 +325,7 @@ export function BookDetail() {
       goal: createDraft.goal.trim(),
       rules: rulesFromDraft(createDraft.rulesText, []),
       globalStats: statsFromDraft(createDraft.stats),
+      imagePrompt: '',
       updatedAt: Date.now(),
     }
     await db.worlds.put(world)

@@ -34,6 +34,9 @@ export interface World {
   goal: string
   rules: WorldRule[]
   globalStats: Record<string, string | number>
+  /** 背景生图提示词。图片由用户在外部生成后上传。 */
+  imagePrompt: string
+  background?: Blob
   updatedAt: number
 }
 
