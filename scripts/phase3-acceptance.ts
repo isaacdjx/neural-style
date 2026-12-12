@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import JSZip from 'jszip'
 
 import { db } from '../src/lib/db'
+import { stateForWorld } from '../src/lib/library'
 import { applyArchive, exportArchive, readArchive } from '../src/protocol/archive'
 import { diffProtocol } from '../src/protocol/diff'
 import { parseProtocolText } from '../src/protocol/importParser'
@@ -46,9 +47,11 @@ async function main() {
   }
 
   await commitImport(patch, 'world_01')
-  if ((await db.characters.get('char_01'))?.panel['理智'] !== 70) throw new Error('patch was not saved')
+  const patched = await db.characters.get('char_01')
+  if (!patched || stateForWorld(patched, 'world_01').panel['理智'] !== 70) throw new Error('patch was not saved')
   await undoLatest('world_01')
-  if ((await db.characters.get('char_01'))?.panel['理智'] !== 85) throw new Error('undo did not restore')
+  const undone = await db.characters.get('char_01')
+  if (!undone || stateForWorld(undone, 'world_01').panel['理智'] !== 85) throw new Error('undo did not restore')
 
   const originalAdd = db.snapshots.add.bind(db.snapshots)
   db.snapshots.add = () => Promise.reject(new Error('snapshot failed'))

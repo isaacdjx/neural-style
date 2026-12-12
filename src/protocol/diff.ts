@@ -1,5 +1,7 @@
 import { db } from '@/lib/db'
 
+import { stateForWorld } from '@/lib/library'
+
 import { matchCharacter, resolveWorldId } from './merge'
 import type { InstanceForgeV1 } from './schema'
 
@@ -44,13 +46,22 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
     pushField(entries, '副本名称', world?.name, update.name)
     pushField(entries, '阶段', world?.stage, update.stage)
     pushField(entries, '目标', world?.goal, update.goal)
-    pushField(entries, '简介', world?.summary, update.summary)
+    pushField(entries, '元设定', world?.summary, update.summary)
     const knownRules = new Set(world?.rules.map((rule) => rule.text) ?? [])
     for (const rule of update.rules_add ?? []) {
       if (!knownRules.has(rule)) entries.push({ kind: 'add', label: '规则', after: clip(rule) })
     }
     for (const [key, value] of Object.entries(update.global_stats ?? {})) {
       pushField(entries, `全局状态 ${key}`, world?.globalStats[key], value)
+    }
+    pushField(entries, '背景生图', world?.imagePrompt, update.image_prompt)
+  }
+
+  if (data.book_rules_add?.length) {
+    const book = world?.bookId ? await db.books.get(world.bookId) : undefined
+    const known = new Set((book?.rules ?? []).map((rule) => rule.text))
+    for (const rule of data.book_rules_add) {
+      if (!known.has(rule)) entries.push({ kind: 'add', label: '大世界规则', after: clip(rule) })
     }
   }
 
@@ -72,14 +83,15 @@ export async function diffProtocol(data: InstanceForgeV1, currentWorldId: string
       continue
     }
     const title = character.name ?? current?.name ?? character.id
+    const viewed = current ? stateForWorld(current, worldId) : undefined
     pushField(entries, `人物 ${title} / 姓名`, current?.name, character.name)
-    pushField(entries, `人物 ${title} / 小传`, current?.bio, character.bio)
+    pushField(entries, `人物 ${title} / 人物设定`, current?.bio, character.bio)
     pushField(entries, `人物 ${title} / 生图`, current?.imagePrompt, character.image_prompt)
     for (const [key, value] of Object.entries(character.panel_patch ?? {})) {
-      pushField(entries, `人物 ${title} / ${key}`, current?.panel[key], value)
+      pushField(entries, `人物 ${title} / ${key}`, viewed?.panel[key], value)
     }
     for (const item of character.items_add ?? []) {
-      if (!current?.items.includes(item)) {
+      if (!viewed?.items.includes(item)) {
         entries.push({ kind: 'add', label: `人物 ${title} / 物品`, after: clip(item) })
       }
     }

@@ -19,21 +19,27 @@ export const MIGRATED_BOOK_NAME = '默认书籍'
 export interface Book {
   id: string
   name: string
-  /** 大世界元设定 */
+  /** 大世界元设定。原文保持原样，不因拆出规则而改写。 */
   premise: string
+  /** 从原设定维护出来的单条规则。旧书可以没有这个字段。 */
+  rules?: WorldRule[]
   updatedAt: number
 }
 
-/** 小世界。名称、简介、阶段、目标和规则是它的元设定。 */
+/** 小世界。summary 是完整元设定，可以很长；旧的简介也存在这里。阶段、目标、规则和全局状态另外保存。 */
 export interface World {
   id: string
   bookId: string
   name: string
+  /** 完整元设定。以前的短简介留在这个字段。 */
   summary: string
   stage: string
   goal: string
   rules: WorldRule[]
   globalStats: Record<string, string | number>
+  /** 背景生图提示词。图片由用户在外部生成后上传。 */
+  imagePrompt: string
+  background?: Blob
   updatedAt: number
 }
 
@@ -48,6 +54,13 @@ export interface Place {
   updatedAt: number
 }
 
+/** 一个人物在某一个小世界里的状态。和其他小世界互不影响。 */
+export interface CharacterWorldState {
+  panel: Record<string, string | number | boolean>
+  items: string[]
+  skills: string[]
+}
+
 export interface Character {
   id: string
   bookId: string
@@ -60,9 +73,12 @@ export interface Character {
   enteredWorldIds: string[]
   name: string
   bio: string
+  /** 进入新小世界时复制出去的初始状态。已经进入的世界看 worldStates。 */
   panel: Record<string, string | number | boolean>
   items: string[]
   skills: string[]
+  /** 各小世界自己的面板、物品和技能。键是小世界 id。旧数据可以没有。 */
+  worldStates?: Record<string, CharacterWorldState>
   imagePrompt: string
   portrait?: Blob
   /** 模型用过、但已经对应到这个人物的外部 id。不参与协议输出。 */

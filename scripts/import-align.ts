@@ -7,6 +7,7 @@ import { excerptStory, formatWorldState } from '../src/protocol/context'
 import { diffProtocol } from '../src/protocol/diff'
 import { buildExportPrompt } from '../src/protocol/exportPrompt'
 import { parseProtocolText } from '../src/protocol/importParser'
+import { stateForWorld } from '../src/lib/library'
 import { applyProtocol } from '../src/protocol/merge'
 
 const import1 = readFileSync(
@@ -41,6 +42,7 @@ async function main() {
     goal: '在学院钟声敲响三次前找到离开外院的方法',
     rules: [{ id: 'rule_mirror', text: '夜晚十点后禁止直视走廊尽头的铜镜', status: 'open' }],
     globalStats: { 存活人数: 12, 警戒度: '中' },
+    imagePrompt: '',
     updatedAt: 1,
   })
   await db.characters.bulkPut([
@@ -124,7 +126,9 @@ async function main() {
   if ((await db.characters.toArray()).length !== 2) throw new Error('second import duplicated characters')
   if ((await db.worlds.count()) !== 1) throw new Error('second import created a world')
   const updated = (await db.characters.toArray()).find((character) => character.name === '苁蓉')
-  if (updated?.panel['理智'] !== 78) throw new Error(`panel was not merged onto 苁蓉: ${updated?.panel['理智']}`)
+  if (!updated || stateForWorld(updated, 'world_hand').panel['理智'] !== 78) {
+    throw new Error(`panel was not merged onto 苁蓉 in this world: ${updated?.panel['理智']}`)
+  }
 
   console.log('import-align-ok')
 }

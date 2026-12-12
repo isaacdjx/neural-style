@@ -16,6 +16,7 @@ books/<书籍 id>/book.json
 books/<书籍 id>/characters/<人物 id>.json
 books/<书籍 id>/characters/media/<人物 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/world.json
+books/<书籍 id>/worlds/<小世界 id>/media/<小世界 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/places/<地点 id>.json
 books/<书籍 id>/worlds/<小世界 id>/places/media/<地点 id>.webp
 books/<书籍 id>/worlds/<小世界 id>/story/<段落 id>.json
@@ -35,7 +36,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
 
 ## book.json
 
-书籍。`premise` 是大世界元设定。
+书籍。`premise` 是大世界元设定，可以分成许多段。换行会保留，以前写过的短设定还在这个字段里。`rules` 是单独维护的原设定规则，可以不写。没有这个字段的旧书照常打开，原文不会被改写。
 
 ```json
 {
@@ -43,6 +44,7 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
   "id": "book_example",
   "name": "示例书",
   "premise": "这里是大世界的元设定。",
+  "rules": [{ "id": "rule_book", "text": "一条从原设定拆出的规则", "status": "open" }],
   "updatedAt": 0
 }
 ```
@@ -57,20 +59,24 @@ id 里如果有路径里不能直接使用的字符，文件名会做百分号�
   "id": "world_example",
   "bookId": "book_example",
   "name": "示例小世界",
-  "summary": "一段简介",
+  "summary": "第一纪：学院初立。\n\n家族\n沈氏世代守灯。",
   "stage": "第一日",
   "goal": "找到出口",
   "rules": [{ "id": "rule_example", "text": "一条规则", "status": "open" }],
   "globalStats": { "人数": 1 },
+  "imagePrompt": "misty academy courtyard at night, cinematic",
+  "backgroundFile": "media/world_example.webp",
   "updatedAt": 0
 }
 ```
 
-`status` 是 `open`、`triggered` 或 `solved`。
+`summary` 是这个小世界的完整元设定，可以分成许多段，不另开字段。以前写在简介里的文字还在 `summary`。`status` 是 `open`、`triggered` 或 `solved`。`imagePrompt` 是背景的生图提示词，`backgroundFile` 指向同级 `media/` 里用户上传的 WebP。这两个图片字段可以不写。版本仍是 1，没有背景图、只有短简介的旧目录照常打开。应用不会自己生成这张图。
+
+项目包 zip 里，同一张图是 `images/world-<小世界 id>.webp`。`instanceforge.json` 只写 `backgroundFile`，不把图片嵌进 JSON。没有这张图的旧项目包仍可导入。
 
 ## 人物、地点、剧情
 
-人物 JSON 在书籍的 `characters/` 下。`portraitFile` 为 `media/<人物 id>.webp`，没有立绘时是 `null`。`enteredWorldIds` 是已经进入的小世界。
+人物 JSON 在书籍的 `characters/` 下，人物属于这本书。`bio` 是人物设定，可以很长，原来的小传还在这里。`imagePrompt` 是生图提示词。`portraitFile` 为 `media/<人物 id>.webp`，没有立绘时是 `null`。`enteredWorldIds` 是已经进入的小世界，可以是空数组；还没进入任何小世界的人物也留在这本书里。`panel`、`items`、`skills` 是进入新小世界时复制的初始状态。`worldStates` 按小世界 id 分开保存这个人在该世界里的面板、物品和技能；没有这个字段的旧人物，已经进入的每个小世界会各自得到当时那一份，不会被清空。
 
 地点 JSON 在小世界的 `places/` 下。`imageFile` 同样指向旁边的 `media/`。
 

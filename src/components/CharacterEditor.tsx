@@ -4,50 +4,99 @@ import { Button } from '@/components/ui/button'
 import { TagEditor } from '@/components/TagEditor'
 import { AreaField, TextField } from '@/components/TextField'
 import { useObjectUrl } from '@/hooks/useObjectUrl'
-import { db, type Character } from '@/lib/db'
+import { db, type Character, type CharacterWorldState } from '@/lib/db'
+import { stateForWorld } from '@/lib/library'
 import { compressImageFile } from '@/lib/images'
 import { parseStat } from '@/lib/values'
 import { applyPanelEdits } from '@/protocol/merge'
 
-function panelRows(character: Character): { key: string; value: string }[] {
-  return Object.entries(character.panel).map(([key, value]) => ({ key, value: String(value) }))
-}
-
-export function CharacterEditor({ character }: { character: Character }) {
+export function CharacterEditor({ character, worldId }: { character: Character; worldId?: string | null }) {
+  const active: CharacterWorldState = worldId
+    ? stateForWorld(character, worldId)
+    : { panel: character.panel ?? {}, items: character.items ?? [], skills: character.skills ?? [] }
   const [name, setName] = useState(character.name)
-  const [bio, setBio] = useState(character.bio)
-  const [imagePrompt, setImagePrompt] = useState(character.imagePrompt)
-  const [rows, setRows] = useState(() => panelRows(character))
-  const [items, setItems] = useState(character.items)
-  const [skills, setSkills] = useState(character.skills)
+  const [bio, setBio] = useState(character.bio ?? '')
+  const [imagePrompt, setImagePrompt] = useState(character.imagePrompt ?? '')
+  const [rows, setRows] = useState(() => Object.entries(active.panel).map(([key, value]) => ({ key, value: String(value) })))
+  const [items, setItems] = useState(active.items)
+  const [skills, setSkills] = useState(active.skills)
   const [message, setMessage] = useState<string | null>(null)
   const portraitUrl = useObjectUrl(character.portrait)
 
-  async function save() {
+  function nextPanel(source: CharacterWorldState['panel']): Record<string, string | number | boolean> {
     const next: Record<string, string | number | boolean> = {}
     for (const row of rows) {
       const key = row.key.trim()
       if (!key) continue
-      const prior = character.panel[key]
+      const prior = source[key]
       next[key] = typeof prior === 'boolean' ? row.value === 'true' : parseStat(row.value)
     }
-    await db.characters.put({
-      ...character,
-      name: name.trim() || character.name,
-      bio,
-      imagePrompt,
-      panel: applyPanelEdits(character.panel, next),
-      items,
-      skills,
-      updatedAt: Date.now(),
-    })
+    return next
+  }
+
+  function editedState(source: CharacterWorldState): CharacterWorldState {
+    return { panel: applyPanelEdits(source.panel, nextPanel(source.panel)), items, skills }
+  }
+
+  async function save() {
+    const latest = (await db.characters.get(character.id)) ?? character
+    if (worldId) {
+      const source = stateForWorld(latest, worldId)
+      await db.characters.put({
+        ...latest,
+        name: name.trim() || latest.name,
+        bio,
+        imagePrompt,
+        worldStates: { ...(latest.worldStates ?? {}), [worldId]: editedState(source) },
+        updatedAt: Date.now(),
+      })
+    } else {
+      const source = { panel: latest.panel ?? {}, items: latest.items ?? [], skills: latest.skills ?? [] }
+      const next = editedState(source)
+      await db.characters.put({
+        ...latest,
+        name: name.trim() || latest.name,
+        bio,
+        imagePrompt,
+        panel: next.panel,
+        items: next.items,
+        skills: next.skills,
+        updatedAt: Date.now(),
+      })
+    }
     setMessage('已保存')
   }
 
   async function onPortrait(file: File | undefined) {
     if (!file) return
     const portrait = await compressImageFile(file)
-    await db.characters.put({ ...character, portrait, updatedAt: Date.now() })
+    const latest = (await db.characters.get(character.id)) ?? character
+    if (worldId) {
+      const source = stateForWorld(latest, worldId)
+      await db.characters.put({
+        ...latest,
+        name: name.trim() || latest.name,
+        bio,
+        imagePrompt,
+        worldStates: { ...(latest.worldStates ?? {}), [worldId]: editedState(source) },
+        portrait,
+        updatedAt: Date.now(),
+      })
+    } else {
+      const source = { panel: latest.panel ?? {}, items: latest.items ?? [], skills: latest.skills ?? [] }
+      const next = editedState(source)
+      await db.characters.put({
+        ...latest,
+        name: name.trim() || latest.name,
+        bio,
+        imagePrompt,
+        panel: next.panel,
+        items: next.items,
+        skills: next.skills,
+        portrait,
+        updatedAt: Date.now(),
+      })
+    }
   }
 
   return (
@@ -59,6 +108,11 @@ export function CharacterEditor({ character }: { character: Character }) {
       }}
     >
       <h3 className="text-sm font-semibold">{character.name || '人物'}</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {worldId
+          ? '这是当前小世界里的面板、物品和技能，不会改到其他小世界。姓名、人物设定、立绘和生图 Prompt 仍属于这本书。'
+          : '姓名、人物设定、立绘和生图 Prompt 属于这本书。下面的面板、物品和技能只在进入新的小世界时复制一份，不会改掉已经进入的世界。'}
+      </p>
       {portraitUrl ? (
         <img src={portraitUrl} alt="" className="h-28 w-28 rounded-md object-cover" />
       ) : (
@@ -74,7 +128,13 @@ export function CharacterEditor({ character }: { character: Character }) {
         />
       </label>
       <TextField label="姓名" value={name} onChange={(event) => setName(event.target.value)} />
-      <AreaField label="小传" rows={3} value={bio} onChange={(event) => setBio(event.target.value)} />
+      <AreaField
+        label="人物设定"
+        rows={12}
+        value={bio}
+        placeholder="可以写完整的人物设定。分段和换行会保留，原来的小传也在这里。"
+        onChange={(event) => setBio(event.target.value)}
+      />
       <AreaField
         label="生图 Prompt"
         rows={2}

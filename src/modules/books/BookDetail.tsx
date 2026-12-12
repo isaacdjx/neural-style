@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
+import { CharacterEditor } from '@/components/CharacterEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { AreaField, TextField } from '@/components/TextField'
 import { useBookCharacters, useCurrentBook, useWorldsByBook } from '@/hooks/useWorldData'
-import { db, type Book, type Character, type World } from '@/lib/db'
+import { db, type Book, type Character, type World, type WorldRule } from '@/lib/db'
 import { createId } from '@/lib/ids'
 import { enterCharacters, isInWorld, removeCharacterFromWorld } from '@/lib/library'
 import { WorldMetaFields } from '@/modules/worlds/WorldMetaFields'
@@ -20,6 +21,111 @@ import { useWorkspace } from '@/stores/workspace'
 
 import { BookCover } from './BookCover'
 
+const RULE_STATUS = { open: '未触发', triggered: '已触发', solved: '已破解' } as const
+const RULE_ORDER = ['open', 'triggered', 'solved'] as const
+
+function BookRules({ book }: { book: Book }) {
+  const [rules, setRules] = useState<WorldRule[]>(() => book.rules ?? [])
+  const writes = useRef(Promise.resolve())
+
+  function commit(recipe: (current: WorldRule[]) => WorldRule[]) {
+    setRules((current) => {
+      const next = recipe(current)
+      writes.current = writes.current.then(async () => {
+        const latest = (await db.books.get(book.id)) ?? book
+        await db.books.put({ ...latest, rules: next, updatedAt: Date.now() })
+      })
+      return next
+    })
+  }
+
+  function move(index: number, direction: -1 | 1) {
+    commit((current) => {
+      const target = index + direction
+      if (target < 0 || target >= current.length) return current
+      const next = [...current]
+      const [item] = next.splice(index, 1)
+      if (!item) return current
+      next.splice(target, 0, item)
+      return next
+    })
+  }
+
+  return (
+    <section aria-labelledby="book-rules-title" className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="book-rules-title" className="text-sm font-semibold">
+          原设定规则
+        </h2>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => commit((current) => [...current, { id: createId('rule'), text: '', status: 'open' }])}
+        >
+          添加规则
+        </Button>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        从大世界元设定里拆出来单独维护。添加或修改规则不会改写上面的原文。
+      </p>
+      {rules.length === 0 ? (
+        <p className="text-xs text-muted-foreground">还没有单条规则。</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {rules.map((rule, index) => (
+            <li key={rule.id} className="flex flex-col gap-1 rounded-lg border bg-background/40 p-2">
+              <input
+                aria-label={`规则 ${index + 1}`}
+                value={rule.text}
+                onChange={(event) => {
+                  const text = event.target.value
+                  commit((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item)))
+                }}
+                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                placeholder="一条规则"
+              />
+              <div className="flex flex-wrap gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const status = RULE_ORDER[(RULE_ORDER.indexOf(rule.status) + 1) % RULE_ORDER.length] ?? 'open'
+                    commit((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, status } : item)))
+                  }}
+                >
+                  {RULE_STATUS[rule.status]}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)}>
+                  上移
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={index === rules.length - 1}
+                  onClick={() => move(index, 1)}
+                >
+                  下移
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => commit((current) => current.filter((item) => item.id !== rule.id))}
+                >
+                  删除
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function BookMetaDialog({ book, open, onOpenChange }: { book: Book; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [name, setName] = useState(book.name)
   const [premise, setPremise] = useState(book.premise)
@@ -31,14 +137,15 @@ function BookMetaDialog({ book, open, onOpenChange }: { book: Book; open: boolea
       setError('请填写书名')
       return
     }
-    await db.books.put({ ...book, name: trimmed, premise: premise.trim(), updatedAt: Date.now() })
+    const latest = (await db.books.get(book.id)) ?? book
+    await db.books.put({ ...latest, name: trimmed, premise: premise.trim(), updatedAt: Date.now() })
     setError(null)
     onOpenChange(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="w-[min(40rem,calc(100%-1.5rem))]">
         <DialogTitle>大世界元设定</DialogTitle>
         <DialogDescription className="sr-only">修改书名和大世界元设定</DialogDescription>
         <form
@@ -51,9 +158,9 @@ function BookMetaDialog({ book, open, onOpenChange }: { book: Book; open: boolea
           <TextField label="书名" value={name} autoFocus onChange={(event) => setName(event.target.value)} />
           <AreaField
             label="大世界元设定"
-            rows={6}
+            rows={16}
             value={premise}
-            placeholder="时代、力量、禁忌，以及所有小世界都要遵守的事实"
+            placeholder="按章节写完整的大世界设定。分段和换行会保留。"
             onChange={(event) => setPremise(event.target.value)}
           />
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
@@ -94,7 +201,7 @@ function WorldDraftDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(36rem,calc(100%-2rem))]">
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="sr-only">填写小世界的名称、简介、阶段、目标和规则</DialogDescription>
+        <DialogDescription className="sr-only">填写小世界的名称、完整元设定、阶段、目标和规则</DialogDescription>
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {
@@ -232,6 +339,8 @@ function EnterMenu({ character, worlds }: { character: Character; worlds: World[
 function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }) {
   const characters = useBookCharacters(bookId) ?? []
   const [creating, setCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editing = characters.find((character) => character.id === editingId) ?? null
 
   return (
     <section aria-labelledby="book-characters-title">
@@ -259,7 +368,12 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
                     <p className="truncate text-sm font-medium">{character.name}</p>
                     {character.bio ? <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{character.bio}</p> : null}
                   </div>
-                  <EnterMenu character={character} worlds={worlds} />
+                  <div className="flex shrink-0 gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => setEditingId(character.id)}>
+                      编辑
+                    </Button>
+                    <EnterMenu character={character} worlds={worlds} />
+                  </div>
                 </div>
                 {entered.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1 pl-12">
@@ -287,6 +401,13 @@ function CharacterRoster({ bookId, worlds }: { bookId: string; worlds: World[] }
         </ul>
       )}
       <CreateCharacterDialog bookId={bookId} open={creating} onOpenChange={setCreating} />
+      <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditingId(null) }}>
+        <DialogContent className="w-[min(40rem,calc(100%-1.5rem))]">
+          <DialogTitle>{editing?.name || '人物'}</DialogTitle>
+          <DialogDescription className="sr-only">编辑人物设定、立绘和生图 Prompt。还没进入小世界也可以保存。</DialogDescription>
+          {editing ? <CharacterEditor key={editing.id} character={editing} /> : null}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }
@@ -325,6 +446,7 @@ export function BookDetail() {
       goal: createDraft.goal.trim(),
       rules: rulesFromDraft(createDraft.rulesText, []),
       globalStats: statsFromDraft(createDraft.stats),
+      imagePrompt: '',
       updatedAt: Date.now(),
     }
     await db.worlds.put(world)
@@ -352,18 +474,21 @@ export function BookDetail() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
-      <article className="flex gap-4 rounded-2xl border bg-card/80 p-4 sm:gap-5 sm:p-5">
-        <BookCover book={book} size="mini" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] tracking-[0.18em] text-primary">大世界</p>
-          <h1 className="font-book mt-1 text-2xl leading-tight">{book.name}</h1>
-          <p className="mt-3 max-w-prose whitespace-pre-wrap text-sm leading-7 text-foreground/90">
-            {book.premise.trim() || '还没有大世界元设定。'}
-          </p>
-          <Button className="mt-4" size="sm" variant="outline" onClick={() => setEditingBook(true)}>
-            编辑元设定
-          </Button>
+      <article className="grid gap-5 rounded-2xl border bg-card/80 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
+        <div className="flex min-w-0 gap-4">
+          <BookCover book={book} size="mini" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] tracking-[0.18em] text-primary">大世界</p>
+            <h1 className="font-book mt-1 text-2xl leading-tight">{book.name}</h1>
+            <p className="mt-3 max-w-prose whitespace-pre-wrap text-sm leading-7 text-foreground/90">
+              {book.premise.trim() || '还没有大世界元设定。'}
+            </p>
+            <Button className="mt-4" size="sm" variant="outline" onClick={() => setEditingBook(true)}>
+              编辑元设定
+            </Button>
+          </div>
         </div>
+        <BookRules key={book.id} book={book} />
       </article>
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.85fr)]">

@@ -33,6 +33,7 @@ import {
   readLibrary,
   storyFilePath,
   worldFilePath,
+  worldImagePath,
   writeBookFile,
   writeCharacterFile,
   writeLibrary,
@@ -189,7 +190,15 @@ async function removeRow(table: string, id: string): Promise<void> {
       await directory.remove(placeImagePath(decodeURIComponent(bookKey), decodeURIComponent(worldKey), id))
     }
   }
-  if (table === 'worlds') worldBook.delete(id)
+  if (table === 'worlds') {
+    const parts = path?.split('/') ?? []
+    const bookKey = parts[1]
+    const worldKey = parts[3]
+    if (bookKey && worldKey) {
+      await directory.remove(worldImagePath(decodeURIComponent(bookKey), decodeURIComponent(worldKey)))
+    }
+    worldBook.delete(id)
+  }
   filePath.delete(`${table}:${id}`)
 }
 

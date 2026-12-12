@@ -1,6 +1,6 @@
 import { db, type Character, type Place, type World, type WorldRule } from '@/lib/db'
 import { createId } from '@/lib/ids'
-import { ensureBookId, isInWorld } from '@/lib/library'
+import { ensureBookId, isInWorld, stateForWorld } from '@/lib/library'
 
 import type { InstanceForgeV1 } from './schema'
 
@@ -96,6 +96,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         goal: update?.goal ?? '',
         rules: appendRules([], update?.rules_add),
         globalStats: { ...(update?.global_stats ?? {}) },
+        imagePrompt: update?.image_prompt ?? '',
         updatedAt: now,
       }
       await db.worlds.put(created)
@@ -111,6 +112,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
         globalStats: update?.global_stats
           ? { ...existing.globalStats, ...update.global_stats }
           : existing.globalStats,
+        imagePrompt: update?.image_prompt ?? existing.imagePrompt ?? '',
         updatedAt: now,
       }
       await db.worlds.put(next)
@@ -141,6 +143,17 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
       }
     }
 
+    if (data.book_rules_add && data.book_rules_add.length > 0) {
+      const book = await db.books.get(bookId)
+      if (book) {
+        await db.books.put({
+          ...book,
+          rules: appendRules(book.rules ?? [], data.book_rules_add),
+          updatedAt: now,
+        })
+      }
+    }
+
     const worldRecord = await db.worlds.get(worldId)
     const characterBookId = worldRecord?.bookId ?? bookId
     const idMap = new Map<string, string>()
@@ -152,6 +165,8 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
       const aliases = new Set(prev?.externalIds ?? [])
       if (character.id !== targetId) aliases.add(character.id)
       if (!prev) {
+        const panel = mergePanel({}, character.panel_patch)
+        const items = mergeItems([], character.items_add)
         const created: Character = {
           id: targetId,
           bookId: characterBookId,
@@ -159,9 +174,10 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           enteredWorldIds: [worldId],
           name: character.name ?? '未命名人物',
           bio: character.bio ?? '',
-          panel: mergePanel({}, character.panel_patch),
-          items: mergeItems([], character.items_add),
+          panel,
+          items,
           skills: [],
+          worldStates: { [worldId]: { panel, items, skills: [] } },
           imagePrompt: character.image_prompt ?? '',
           externalIds: [...aliases],
           updatedAt: now,
@@ -172,6 +188,12 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           Array.isArray(prev.enteredWorldIds) ? prev.enteredWorldIds : prev.worldId ? [prev.worldId] : [],
         )
         entered.add(worldId)
+        const current = stateForWorld(prev, worldId)
+        const nextState = {
+          panel: mergePanel(current.panel, character.panel_patch),
+          items: mergeItems(current.items, character.items_add),
+          skills: [...current.skills],
+        }
         const next: Character = {
           ...prev,
           bookId: prev.bookId || characterBookId,
@@ -179,8 +201,7 @@ export async function applyProtocol(data: InstanceForgeV1, currentWorldId: strin
           enteredWorldIds: [...entered],
           name: character.name ?? prev.name,
           bio: character.bio ?? prev.bio,
-          panel: mergePanel(prev.panel, character.panel_patch),
-          items: mergeItems(prev.items, character.items_add),
+          worldStates: { ...(prev.worldStates ?? {}), [worldId]: nextState },
           imagePrompt: character.image_prompt ?? prev.imagePrompt,
           externalIds: [...aliases],
           updatedAt: now,

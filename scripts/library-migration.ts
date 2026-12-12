@@ -103,6 +103,7 @@ async function main() {
     goal: '',
     rules: [],
     globalStats: {},
+    imagePrompt: '',
     updatedAt: 2,
   })
   await ensureLibrary()

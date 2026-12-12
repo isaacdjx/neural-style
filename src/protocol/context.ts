@@ -1,4 +1,4 @@
-import type { Character, Place, StoryNode, World } from '@/lib/db'
+import type { Character, Place, StoryNode, World, WorldRule } from '@/lib/db'
 
 const SENTENCE_END = /[^。！？!?；;]+[。！？!?；;]?/g
 
@@ -24,6 +24,7 @@ export function formatWorldState(input: {
   includeRules: boolean
   world: World | null
   premise?: string
+  bookRules?: WorldRule[]
   characters: Character[]
   places: Place[]
   recentNodes: StoryNode[]
@@ -32,29 +33,35 @@ export function formatWorldState(input: {
   const world = input.world
 
   const premise = input.premise?.trim()
-  if (premise) blocks.push(`大世界原设定：\n${premise}`)
+  const bookRules = (input.bookRules ?? []).map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
+  if (premise || bookRules) {
+    blocks.push(
+      [premise ? `大世界原设定：\n${premise}` : '', bookRules ? `大世界规则：\n${bookRules}` : '']
+        .filter(Boolean)
+        .join('\n\n'),
+    )
+  }
 
   if (!world) {
     blocks.push('（尚未选择副本）')
-  } else if (input.includeRules) {
-    const rules = world.rules.map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
-    const stats = Object.entries(world.globalStats)
-      .map(([key, value]) => `- ${key}：${value}`)
-      .join('\n')
-    blocks.push(
-      [
-        `副本：${world.name}（id：${world.id}）`,
+  } else {
+    const setting = (world.summary ?? '').trim()
+    const lines = [`副本：${world.name}（id：${world.id}）`, setting ? `小世界元设定：\n${setting}` : '']
+    if (input.includeRules) {
+      const rules = world.rules.map((rule) => `- ${rule.text}（${rule.status}）`).join('\n')
+      const stats = Object.entries(world.globalStats)
+        .map(([key, value]) => `- ${key}：${value}`)
+        .join('\n')
+      lines.push(
         world.stage ? `阶段：${world.stage}` : '',
         world.goal ? `目标：${world.goal}` : '',
-        world.summary ? `简介：${world.summary}` : '',
         rules ? `规则：\n${rules}` : '规则：无',
         stats ? `全局状态：\n${stats}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    )
-  } else {
-    blocks.push(`副本：${world.name}（id：${world.id}，未包含规则）`)
+      )
+    } else {
+      lines.push('（未包含规则与全局状态）')
+    }
+    blocks.push(lines.filter(Boolean).join('\n'))
   }
 
   if (input.characters.length === 0) {
@@ -67,7 +74,10 @@ export function formatWorldState(input: {
             .map(([key, value]) => `${key}=${value}`)
             .join('，')
           const items = character.items.length > 0 ? `物品：${character.items.join('、')}` : ''
-          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items].filter(Boolean).join('\n')
+          const skills = character.skills.length > 0 ? `技能：${character.skills.join('、')}` : ''
+          return [`人物：${character.name}（id：${character.id}）`, character.bio, panel, items, skills]
+            .filter(Boolean)
+            .join('\n')
         })
         .join('\n\n'),
     )

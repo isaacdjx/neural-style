@@ -6,6 +6,7 @@ import {
   type World,
   type WorldRule,
 } from '@/lib/db'
+import { withEnteredStates } from '@/lib/library'
 
 import { createMemoryDirectory, type LibraryDirectory } from './libraryDirectory'
 
@@ -40,6 +41,10 @@ export function bookFilePath(bookId: string): string {
 
 export function worldFilePath(bookId: string, worldId: string): string {
   return `books/${fileId(bookId)}/worlds/${fileId(worldId)}/world.json`
+}
+
+export function worldImagePath(bookId: string, worldId: string): string {
+  return `books/${fileId(bookId)}/worlds/${fileId(worldId)}/media/${fileId(worldId)}.webp`
 }
 
 export function characterFilePath(bookId: string, characterId: string): string {
@@ -96,15 +101,31 @@ function rulesOf(value: unknown): WorldRule[] {
     if (!item || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
     const text = textField(record, 'text')
-    if (!text) continue
+    const id = textField(record, 'id')
+    if (!text && !id) continue
     const status = record.status
     rules.push({
-      id: textField(record, 'id') || text,
+      id: id || text,
       text,
       status: status === 'triggered' || status === 'solved' ? status : 'open',
     })
   }
   return rules
+}
+
+function worldStatesOf(value: unknown): Character['worldStates'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const states: NonNullable<Character['worldStates']> = {}
+  for (const [id, raw] of Object.entries(value)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const record = raw as Record<string, unknown>
+    states[id] = {
+      panel: panelOf(record.panel),
+      items: stringList(record.items),
+      skills: stringList(record.skills),
+    }
+  }
+  return states
 }
 
 function statsOf(value: unknown): Record<string, string | number> {
@@ -175,6 +196,7 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
         id: textField(record, 'id') || decodeURIComponent(bookMatch[1] ?? ''),
         name: textField(record, 'name') || '未命名书籍',
         premise: textField(record, 'premise'),
+        rules: rulesOf(record.rules),
         updatedAt: numberField(record, 'updatedAt'),
       })
     } else if (worldMatch) {
@@ -188,27 +210,40 @@ export async function readLibrary(directory: LibraryDirectory): Promise<LibraryC
         goal: textField(record, 'goal'),
         rules: rulesOf(record.rules),
         globalStats: statsOf(record.globalStats),
+        imagePrompt: textField(record, 'imagePrompt'),
+        background: await readOptionalBytes(
+          directory,
+          textField(record, 'backgroundFile')
+            ? `books/${worldMatch[1]}/worlds/${worldMatch[2]}/${textField(record, 'backgroundFile')}`
+            : null,
+        ),
         updatedAt: numberField(record, 'updatedAt'),
       })
     } else if (characterMatch) {
       const bookId = decodeURIComponent(characterMatch[1] ?? '')
       const id = textField(record, 'id') || decodeURIComponent(characterMatch[2] ?? '')
       const portraitFile = textField(record, 'portraitFile')
-      characters.push({
-        id,
-        bookId,
-        worldId: textField(record, 'worldId'),
-        enteredWorldIds: stringList(record.enteredWorldIds),
-        name: textField(record, 'name') || '未命名人物',
-        bio: textField(record, 'bio'),
-        panel: panelOf(record.panel),
-        items: stringList(record.items),
-        skills: stringList(record.skills),
-      imagePrompt: textField(record, 'imagePrompt'),
-      externalIds: stringList(record.externalIds),
-      portrait: await readOptionalBytes(directory, portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null),
-        updatedAt: numberField(record, 'updatedAt'),
-      })
+      characters.push(
+        withEnteredStates({
+          id,
+          bookId,
+          worldId: textField(record, 'worldId'),
+          enteredWorldIds: stringList(record.enteredWorldIds),
+          name: textField(record, 'name') || '未命名人物',
+          bio: textField(record, 'bio'),
+          panel: panelOf(record.panel),
+          items: stringList(record.items),
+          skills: stringList(record.skills),
+          worldStates: worldStatesOf(record.worldStates),
+          imagePrompt: textField(record, 'imagePrompt'),
+          externalIds: stringList(record.externalIds),
+          portrait: await readOptionalBytes(
+            directory,
+            portraitFile ? `books/${characterMatch[1]}/characters/${portraitFile}` : null,
+          ),
+          updatedAt: numberField(record, 'updatedAt'),
+        }),
+      )
     } else if (placeMatch) {
       const id = textField(record, 'id') || decodeURIComponent(placeMatch[3] ?? '')
       const imageFile = textField(record, 'imageFile')
@@ -255,11 +290,21 @@ async function writeForge(directory: LibraryDirectory): Promise<void> {
 export async function writeBookFile(directory: LibraryDirectory, book: Book): Promise<void> {
   await directory.writeText(
     bookFilePath(book.id),
-    jsonText({ version: LIBRARY_VERSION, id: book.id, name: book.name, premise: book.premise, updatedAt: book.updatedAt }),
+    jsonText({
+      version: LIBRARY_VERSION,
+      id: book.id,
+      name: book.name,
+      premise: book.premise,
+      rules: book.rules ?? [],
+      updatedAt: book.updatedAt,
+    }),
   )
 }
 
 export async function writeWorldFile(directory: LibraryDirectory, world: World): Promise<void> {
+  const backgroundFile = world.background ? `media/${fileId(world.id)}.webp` : null
+  if (world.background) await directory.writeBytes(worldImagePath(world.bookId, world.id), world.background)
+  else await directory.remove(worldImagePath(world.bookId, world.id))
   await directory.writeText(
     worldFilePath(world.bookId, world.id),
     jsonText({
@@ -272,6 +317,8 @@ export async function writeWorldFile(directory: LibraryDirectory, world: World):
       goal: world.goal,
       rules: world.rules,
       globalStats: world.globalStats,
+      imagePrompt: world.imagePrompt ?? '',
+      backgroundFile,
       updatedAt: world.updatedAt,
     }),
   )
@@ -294,6 +341,7 @@ export async function writeCharacterFile(directory: LibraryDirectory, character:
       panel: character.panel,
       items: character.items,
       skills: character.skills,
+      worldStates: character.worldStates ?? {},
       imagePrompt: character.imagePrompt,
       externalIds: character.externalIds ?? [],
       portraitFile,

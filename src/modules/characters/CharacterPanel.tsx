@@ -116,7 +116,7 @@ export function CharacterPanel({ showEditor }: { showEditor: boolean }) {
         </div>
       ) : null}
       {showEditor && selected ? (
-        <CharacterEditor key={`${selected.id}:${selected.updatedAt}`} character={selected} />
+        <CharacterEditor key={`${selected.id}:${selected.updatedAt}`} character={selected} worldId={worldId} />
       ) : null}
     </section>
   )
@@ -130,5 +130,5 @@ export function SelectedCharacter() {
   if (!selected) {
     return <p className="p-4 text-xs text-muted-foreground">选择一个人物后，面板会显示在这里。</p>
   }
-  return <CharacterEditor key={`${selected.id}:${selected.updatedAt}`} character={selected} />
+  return <CharacterEditor key={`${selected.id}:${worldId ?? ''}:${selected.updatedAt}`} character={selected} worldId={worldId} />
 }

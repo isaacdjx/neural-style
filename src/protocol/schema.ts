@@ -14,6 +14,8 @@ export const worldUpdateSchema = z.object({
   summary: z.string().optional(),
   rules_add: z.array(z.string()).optional(),
   global_stats: z.record(z.string(), statValue).optional(),
+  /** 当前小世界的背景生图提示词。只存文字，不带图片。 */
+  image_prompt: z.string().optional(),
 })
 
 export const mapUpsertSchema = z.object({
@@ -45,6 +47,8 @@ export const storyAppendSchema = z.object({
 
 export const instanceForgeV1Schema = z.object({
   protocol: z.literal(PROTOCOL_ID),
+  /** 追加到当前书籍的大世界规则。不改原设定正文，也不改小世界自己的规则。 */
+  book_rules_add: z.array(z.string()).optional(),
   world_update: worldUpdateSchema.optional(),
   maps_upsert: z.array(mapUpsertSchema).optional(),
   characters_upsert: z.array(characterUpsertSchema).optional(),
